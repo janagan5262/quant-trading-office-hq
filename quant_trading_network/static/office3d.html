@@ -1,0 +1,3551 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>3D Quant Trading HQ — 51-Agent Live Glass Floor • Account google</title>
+  <style>
+    :root {
+      --bg-dark: #040812;
+      --panel-bg: rgba(7, 13, 27, 0.84);
+      --panel-border: rgba(56, 189, 248, 0.24);
+      --panel-glow: 0 12px 36px rgba(0, 0, 0, 0.65), inset 0 1px 0 rgba(255, 255, 255, 0.06);
+      --cyan: #06b6d4;
+      --sky: #3b82f6;
+      --indigo: #6366f1;
+      --violet: #a855f7;
+      --emerald: #10b981;
+      --amber: #f59e0b;
+      --crimson: #ef4444;
+      --mint: #14b8a6;
+      --text-main: #f1f5f9;
+      --text-dim: #94a3b8;
+      --font-ui: 'Inter', -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
+      --font-mono: 'JetBrains Mono', 'Cascadia Code', 'Fira Code', Consolas, monospace;
+    }
+
+    * {
+      box-sizing: border-box;
+      margin: 0;
+      padding: 0;
+      user-select: none;
+    }
+
+    html, body {
+      width: 100%;
+      height: 100%;
+      overflow: hidden;
+      background: var(--bg-dark);
+      color: var(--text-main);
+      font-family: var(--font-ui);
+    }
+
+    #webgl-container {
+      position: fixed;
+      inset: 0;
+      width: 100vw;
+      height: 100vh;
+      z-index: 1;
+      cursor: grab;
+    }
+    #webgl-container:active {
+      cursor: grabbing;
+    }
+
+    /* HUD Layer */
+    .hud-layer {
+      position: fixed;
+      inset: 0;
+      z-index: 10;
+      pointer-events: none;
+      display: flex;
+      flex-direction: column;
+      justify-content: space-between;
+    }
+
+    .hud-interactive {
+      pointer-events: auto;
+    }
+
+    /* TOP BAR */
+    .top-bar {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+      padding: 10px 16px;
+      background: linear-gradient(180deg, rgba(4, 9, 20, 0.94) 0%, rgba(7, 13, 27, 0.80) 100%);
+      border-bottom: 1px solid var(--panel-border);
+      backdrop-filter: blur(14px);
+      flex-wrap: wrap;
+    }
+
+    .brand-cluster {
+      display: flex;
+      align-items: center;
+      gap: 12px;
+    }
+
+    .brand-orb {
+      width: 34px;
+      height: 34px;
+      border-radius: 10px;
+      background: radial-gradient(circle at 30% 30%, #38bdf8, #0284c7 55%, #0f172a 100%);
+      box-shadow: 0 0 18px rgba(56, 189, 248, 0.55);
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      font-weight: 800;
+      font-size: 13px;
+      letter-spacing: -0.5px;
+      color: #fff;
+      border: 1px solid rgba(125, 211, 252, 0.6);
+    }
+
+    .brand-title {
+      font-size: 14px;
+      font-weight: 800;
+      letter-spacing: 0.4px;
+      text-transform: uppercase;
+      background: linear-gradient(90deg, #f8fafc, #7dd3fc, #34d399);
+      -webkit-background-clip: text;
+      -webkit-text-fill-color: transparent;
+    }
+
+    .brand-sub {
+      font-size: 11px;
+      color: var(--text-dim);
+      font-family: var(--font-mono);
+    }
+
+    .lock-pill {
+      display: inline-flex;
+      align-items: center;
+      gap: 7px;
+      padding: 5px 11px;
+      border-radius: 999px;
+      background: rgba(16, 185, 129, 0.14);
+      border: 1px solid rgba(16, 185, 129, 0.55);
+      color: #6ee7b7;
+      font-family: var(--font-mono);
+      font-size: 11px;
+      font-weight: 700;
+      box-shadow: 0 0 14px rgba(16, 185, 129, 0.22);
+    }
+
+    .pulse-dot {
+      width: 8px;
+      height: 8px;
+      border-radius: 50%;
+      background: #10b981;
+      box-shadow: 0 0 10px #10b981;
+      animation: pulseGlow 1.8s infinite ease-in-out;
+    }
+
+    @keyframes pulseGlow {
+      0%, 100% { transform: scale(1); opacity: 1; }
+      50% { transform: scale(1.35); opacity: 0.55; }
+    }
+
+    .metrics-strip {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      flex-wrap: wrap;
+    }
+
+    .metric-chip {
+      background: rgba(15, 23, 42, 0.78);
+      border: 1px solid rgba(148, 163, 184, 0.2);
+      border-radius: 8px;
+      padding: 4px 10px;
+      display: flex;
+      flex-direction: column;
+      min-width: 104px;
+    }
+
+    .metric-label {
+      font-size: 9px;
+      text-transform: uppercase;
+      letter-spacing: 0.7px;
+      color: var(--text-dim);
+    }
+
+    .metric-val {
+      font-family: var(--font-mono);
+      font-size: 13px;
+      font-weight: 700;
+      color: #f8fafc;
+    }
+    .metric-val.pos { color: #34d399; }
+    .metric-val.neg { color: #f87171; }
+    .metric-val.cyan { color: #38bdf8; }
+
+    .top-actions {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+    }
+
+    .btn {
+      font-family: var(--font-ui);
+      font-size: 11.5px;
+      font-weight: 700;
+      padding: 7px 12px;
+      border-radius: 8px;
+      border: 1px solid rgba(148, 163, 184, 0.28);
+      background: rgba(15, 23, 42, 0.85);
+      color: #e2e8f0;
+      cursor: pointer;
+      transition: all 0.16s ease;
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      text-decoration: none;
+      white-space: nowrap;
+    }
+    .btn:hover {
+      border-color: #38bdf8;
+      background: rgba(30, 41, 59, 0.95);
+      transform: translateY(-1px);
+    }
+    .btn.autopilot-on {
+      background: rgba(16, 185, 129, 0.18);
+      border-color: rgba(16, 185, 129, 0.65);
+      color: #6ee7b7;
+    }
+    .btn.autopilot-off {
+      background: rgba(245, 158, 11, 0.16);
+      border-color: rgba(245, 158, 11, 0.55);
+      color: #fcd34d;
+    }
+    .btn.primary-dispatch {
+      background: linear-gradient(135deg, #0284c7, #2563eb);
+      border-color: #38bdf8;
+      color: #ffffff;
+      box-shadow: 0 0 18px rgba(37, 99, 235, 0.45);
+    }
+    .btn.primary-dispatch:hover {
+      background: linear-gradient(135deg, #0ea5e9, #3b82f6);
+      box-shadow: 0 0 24px rgba(56, 189, 248, 0.65);
+    }
+    .btn.scan-all {
+      background: linear-gradient(135deg, rgba(16, 185, 129, 0.25), rgba(6, 182, 212, 0.25));
+      border-color: rgba(16, 185, 129, 0.6);
+      color: #a7f3d0;
+    }
+    .btn.active-mode {
+      background: rgba(56, 189, 248, 0.24);
+      border-color: #38bdf8;
+      color: #7dd3fc;
+      box-shadow: 0 0 14px rgba(56, 189, 248, 0.3);
+    }
+
+    /* MIDDLE WORKSPACE OVERLAYS */
+    .mid-area {
+      flex: 1;
+      display: flex;
+      justify-content: space-between;
+      align-items: flex-start;
+      padding: 12px 16px;
+      overflow: hidden;
+      position: relative;
+    }
+
+    /* LEFT COLLAPSIBLE PANEL */
+    .left-panel {
+      width: 325px;
+      max-height: calc(100vh - 155px);
+      background: var(--panel-bg);
+      border: 1px solid var(--panel-border);
+      border-radius: 12px;
+      box-shadow: var(--panel-glow);
+      backdrop-filter: blur(14px);
+      display: flex;
+      flex-direction: column;
+      overflow: hidden;
+      transition: transform 0.25s ease, opacity 0.25s ease;
+    }
+    .left-panel.collapsed {
+      width: auto;
+    }
+    .left-panel.collapsed .left-panel-body {
+      display: none;
+    }
+
+    .panel-header {
+      padding: 9px 12px;
+      background: rgba(15, 23, 42, 0.85);
+      border-bottom: 1px solid rgba(148, 163, 184, 0.16);
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+    }
+
+    .panel-title {
+      font-size: 11px;
+      font-weight: 800;
+      text-transform: uppercase;
+      letter-spacing: 0.8px;
+      color: #7dd3fc;
+      display: flex;
+      align-items: center;
+      gap: 6px;
+    }
+
+    .collapse-btn {
+      background: rgba(30, 41, 59, 0.9);
+      border: 1px solid rgba(148, 163, 184, 0.25);
+      color: #cbd5e1;
+      font-size: 10px;
+      padding: 3px 7px;
+      border-radius: 5px;
+      cursor: pointer;
+    }
+
+    .left-panel-body {
+      padding: 10px 12px;
+      overflow-y: auto;
+      display: flex;
+      flex-direction: column;
+      gap: 12px;
+    }
+    .left-panel-body::-webkit-scrollbar {
+      width: 5px;
+    }
+    .left-panel-body::-webkit-scrollbar-thumb {
+      background: rgba(56, 189, 248, 0.3);
+      border-radius: 4px;
+    }
+
+    .sec-label {
+      font-size: 10px;
+      font-weight: 700;
+      text-transform: uppercase;
+      letter-spacing: 0.75px;
+      color: var(--text-dim);
+      margin-bottom: 5px;
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+    }
+
+    /* 8-Stage Pipeline Tracker */
+    .pipeline-list {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 5px;
+    }
+    .stage-pill {
+      padding: 5px 7px;
+      border-radius: 6px;
+      background: rgba(15, 23, 42, 0.72);
+      border: 1px solid rgba(148, 163, 184, 0.16);
+      font-size: 10px;
+      color: #94a3b8;
+      display: flex;
+      align-items: center;
+      gap: 5px;
+      transition: all 0.2s ease;
+    }
+    .stage-pill .s-dot {
+      width: 6px;
+      height: 6px;
+      border-radius: 50%;
+      background: #475569;
+      flex-shrink: 0;
+    }
+    .stage-pill.active {
+      background: rgba(6, 182, 212, 0.16);
+      border-color: rgba(56, 189, 248, 0.6);
+      color: #f8fafc;
+      box-shadow: 0 0 10px rgba(6, 182, 212, 0.2);
+    }
+    .stage-pill.active .s-dot {
+      background: #38bdf8;
+      box-shadow: 0 0 8px #38bdf8;
+    }
+    .stage-pill.approved {
+      background: rgba(16, 185, 129, 0.18);
+      border-color: rgba(16, 185, 129, 0.65);
+      color: #a7f3d0;
+    }
+    .stage-pill.approved .s-dot {
+      background: #10b981;
+      box-shadow: 0 0 8px #10b981;
+    }
+    .stage-pill.veto {
+      background: rgba(239, 68, 68, 0.18);
+      border-color: rgba(239, 68, 68, 0.65);
+      color: #fecaca;
+    }
+    .stage-pill.veto .s-dot {
+      background: #ef4444;
+      box-shadow: 0 0 8px #ef4444;
+    }
+
+    /* Live Positions */
+    .pos-list {
+      display: flex;
+      flex-direction: column;
+      gap: 5px;
+    }
+    .pos-row {
+      display: grid;
+      grid-template-columns: 1.2fr 0.7fr 0.8fr 1fr;
+      align-items: center;
+      gap: 4px;
+      padding: 6px 8px;
+      border-radius: 7px;
+      background: rgba(15, 23, 42, 0.78);
+      border: 1px solid rgba(148, 163, 184, 0.15);
+      font-family: var(--font-mono);
+      font-size: 10.5px;
+    }
+    .pos-epic {
+      font-weight: 700;
+      color: #f1f5f9;
+    }
+    .dir-tag {
+      font-size: 9.5px;
+      font-weight: 800;
+      padding: 1px 5px;
+      border-radius: 4px;
+      text-align: center;
+    }
+    .dir-tag.buy {
+      background: rgba(16, 185, 129, 0.2);
+      color: #34d399;
+      border: 1px solid rgba(16, 185, 129, 0.45);
+    }
+    .dir-tag.sell {
+      background: rgba(239, 68, 68, 0.2);
+      color: #f87171;
+      border: 1px solid rgba(239, 68, 68, 0.45);
+    }
+
+    /* News & Politician Wire */
+    .wire-list {
+      display: flex;
+      flex-direction: column;
+      gap: 6px;
+    }
+    .wire-item {
+      padding: 6px 8px;
+      border-radius: 7px;
+      background: rgba(15, 23, 42, 0.72);
+      border-left: 3px solid var(--cyan);
+      font-size: 10.5px;
+      line-height: 1.35;
+      color: #cbd5e1;
+    }
+    .wire-item.pol {
+      border-left-color: var(--amber);
+    }
+    .wire-meta {
+      display: flex;
+      justify-content: space-between;
+      font-family: var(--font-mono);
+      font-size: 9.5px;
+      color: #7dd3fc;
+      margin-bottom: 2px;
+    }
+
+    /* RIGHT EMPLOYEE DOSSIER CARD */
+    .right-panel {
+      width: 320px;
+      background: var(--panel-bg);
+      border: 1px solid rgba(56, 189, 248, 0.38);
+      border-radius: 12px;
+      box-shadow: var(--panel-glow);
+      backdrop-filter: blur(16px);
+      overflow: hidden;
+      transition: all 0.2s ease;
+    }
+    .right-panel.hidden {
+      display: none;
+    }
+
+    .dossier-body {
+      padding: 12px;
+      display: flex;
+      flex-direction: column;
+      gap: 10px;
+    }
+    .dossier-top {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+    }
+    .dossier-num {
+      width: 40px;
+      height: 40px;
+      border-radius: 10px;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      font-family: var(--font-mono);
+      font-weight: 800;
+      font-size: 14px;
+      color: #fff;
+      background: rgba(56, 189, 248, 0.25);
+      border: 1px solid #38bdf8;
+      flex-shrink: 0;
+    }
+    .dossier-name {
+      font-size: 13.5px;
+      font-weight: 800;
+      color: #f8fafc;
+    }
+    .dossier-team {
+      font-size: 10.5px;
+      color: #7dd3fc;
+      font-family: var(--font-mono);
+    }
+
+    .dossier-grid {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 6px;
+    }
+    .d-stat {
+      background: rgba(15, 23, 42, 0.8);
+      border: 1px solid rgba(148, 163, 184, 0.16);
+      border-radius: 7px;
+      padding: 6px 8px;
+    }
+    .d-stat-k {
+      font-size: 9px;
+      text-transform: uppercase;
+      color: var(--text-dim);
+    }
+    .d-stat-v {
+      font-family: var(--font-mono);
+      font-size: 12px;
+      font-weight: 700;
+      color: #f1f5f9;
+      margin-top: 2px;
+    }
+
+    .dossier-activity {
+      padding: 7px 9px;
+      border-radius: 7px;
+      background: rgba(6, 182, 212, 0.12);
+      border: 1px solid rgba(6, 182, 212, 0.35);
+      font-size: 11px;
+      color: #bae6fd;
+      line-height: 1.35;
+    }
+
+    /* Floating Walk Controls Hint */
+    .walk-hint {
+      position: absolute;
+      top: 12px;
+      left: 50%;
+      transform: translateX(-50%);
+      background: rgba(7, 13, 27, 0.88);
+      border: 1px solid rgba(56, 189, 248, 0.45);
+      padding: 6px 14px;
+      border-radius: 999px;
+      font-size: 11px;
+      font-family: var(--font-mono);
+      color: #bae6fd;
+      box-shadow: 0 6px 20px rgba(0, 0, 0, 0.5);
+      pointer-events: none;
+      opacity: 0;
+      transition: opacity 0.25s ease;
+    }
+    .walk-hint.visible {
+      opacity: 1;
+    }
+
+    /* Toast Banner for Live Pipeline Dispatch */
+    .dispatch-banner {
+      position: absolute;
+      bottom: 12px;
+      left: 50%;
+      transform: translateX(-50%);
+      background: linear-gradient(90deg, rgba(6, 182, 212, 0.92), rgba(37, 99, 235, 0.92));
+      border: 1px solid #bae6fd;
+      color: #fff;
+      font-size: 11.5px;
+      font-weight: 700;
+      padding: 7px 16px;
+      border-radius: 999px;
+      box-shadow: 0 8px 28px rgba(6, 182, 212, 0.45);
+      pointer-events: none;
+      opacity: 0;
+      transition: opacity 0.25s ease;
+    }
+    .dispatch-banner.show {
+      opacity: 1;
+    }
+
+    /* BOTTOM BAR */
+    .bottom-bar {
+      display: flex;
+      flex-direction: column;
+      gap: 7px;
+      padding: 8px 16px 10px;
+      background: linear-gradient(0deg, rgba(4, 9, 20, 0.95) 0%, rgba(7, 13, 27, 0.82) 100%);
+      border-top: 1px solid var(--panel-border);
+      backdrop-filter: blur(14px);
+    }
+
+    .bottom-row {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px;
+      flex-wrap: wrap;
+    }
+
+    .cam-group, .room-pills, .trigger-group {
+      display: flex;
+      align-items: center;
+      gap: 6px;
+      flex-wrap: wrap;
+    }
+
+    .room-pill {
+      font-size: 10.5px;
+      font-weight: 700;
+      padding: 4px 9px;
+      border-radius: 999px;
+      border: 1px solid rgba(148, 163, 184, 0.24);
+      background: rgba(15, 23, 42, 0.78);
+      color: #cbd5e1;
+      cursor: pointer;
+      transition: all 0.15s ease;
+      display: inline-flex;
+      align-items: center;
+      gap: 5px;
+    }
+    .room-pill:hover, .room-pill.active {
+      border-color: #38bdf8;
+      color: #ffffff;
+      background: rgba(30, 41, 59, 0.95);
+    }
+    .r-dot {
+      width: 7px;
+      height: 7px;
+      border-radius: 50%;
+    }
+
+    .select-box {
+      background: rgba(15, 23, 42, 0.92);
+      color: #f8fafc;
+      border: 1px solid rgba(56, 189, 248, 0.45);
+      border-radius: 7px;
+      padding: 6px 9px;
+      font-family: var(--font-mono);
+      font-size: 11.5px;
+      font-weight: 700;
+      outline: none;
+      cursor: pointer;
+    }
+
+    @media (max-width: 1100px) {
+      .left-panel { width: 270px; }
+      .right-panel { width: 270px; }
+    }
+  </style>
+</head>
+<body>
+  <div id="webgl-container"></div>
+
+  <div class="hud-layer">
+    <!-- TOP BAR -->
+    <header class="top-bar hud-interactive">
+      <div class="brand-cluster">
+        <div class="brand-orb">51Q</div>
+        <div>
+          <div class="brand-title">Quant Trading HQ — 3D Live Glass Floor</div>
+          <div class="brand-sub" id="hud-subtitle">51 Specialists • 8 Suites • De-Correlated Bayesian Orchestrator</div>
+        </div>
+        <div class="lock-pill" title="Hard-locked exclusively to Capital.com Demo Account google">
+          <span class="pulse-dot"></span>
+          <span id="hud-lock-label">ACCOUNT GOOGLE • 333550737915466014 • DEMO LOCKED</span>
+        </div>
+      </div>
+
+      <div class="metrics-strip">
+        <div class="metric-chip">
+          <span class="metric-label">AUD Equity</span>
+          <span class="metric-val cyan" id="hud-equity">A$20,985.40</span>
+        </div>
+        <div class="metric-chip">
+          <span class="metric-label">Available Margin</span>
+          <span class="metric-val" id="hud-available">A$18,420.15</span>
+        </div>
+        <div class="metric-chip">
+          <span class="metric-label">Unrealized P&amp;L</span>
+          <span class="metric-val pos" id="hud-upl">+A$142.80</span>
+        </div>
+        <div class="metric-chip">
+          <span class="metric-label">Open Trades</span>
+          <span class="metric-val" id="hud-open-count">6 Active</span>
+        </div>
+        <div class="metric-chip">
+          <span class="metric-label">Latest Verdict</span>
+          <span class="metric-val cyan" id="hud-latest-verdict">SCANNING...</span>
+        </div>
+      </div>
+
+      <div class="top-actions">
+        <button class="btn autopilot-on" id="btn-autopilot" onclick="window.HQApp.toggleAutopilot()">
+          <span id="autopilot-dot">●</span>
+          <span id="autopilot-label">24/7 Auto-Pilot: ON (5m)</span>
+        </button>
+        <a class="btn" href="/forex">Forex Desk ↗</a>
+        <a class="btn" href="/">2D Control Center ↗</a>
+      </div>
+    </header>
+
+    <!-- MIDDLE OVERLAY -->
+    <div class="mid-area">
+      <!-- LEFT COLLAPSIBLE PANEL -->
+      <aside class="left-panel hud-interactive" id="left-panel">
+        <div class="panel-header">
+          <div class="panel-title">⚡ Live 8-Stage Pipeline &amp; Book</div>
+          <button class="collapse-btn" id="btn-collapse-left" onclick="window.HQApp.toggleLeftPanel()">Hide</button>
+        </div>
+        <div class="left-panel-body">
+          <div>
+            <div class="sec-label">
+              <span>8-Stage Decision Pipeline</span>
+              <span id="hud-active-agents-count" style="color:#38bdf8;font-family:var(--font-mono);">51 Ready</span>
+            </div>
+            <div class="pipeline-list" id="pipeline-tracker">
+              <div class="stage-pill active" data-stage="1"><span class="s-dot"></span>1. Tier-0 Scan</div>
+              <div class="stage-pill active" data-stage="2"><span class="s-dot"></span>2. Specialists</div>
+              <div class="stage-pill active" data-stage="3"><span class="s-dot"></span>3. Evidence</div>
+              <div class="stage-pill active" data-stage="4"><span class="s-dot"></span>4. De-Correlate</div>
+              <div class="stage-pill active" data-stage="5"><span class="s-dot"></span>5. Bayes P(Edge)</div>
+              <div class="stage-pill active" data-stage="6"><span class="s-dot"></span>6. Strategy</div>
+              <div class="stage-pill active" data-stage="7"><span class="s-dot"></span>7. Challengers</div>
+              <div class="stage-pill approved" data-stage="8"><span class="s-dot"></span>8. 14-Gate Risk</div>
+            </div>
+          </div>
+
+          <div>
+            <div class="sec-label">
+              <span>Account google Open Positions</span>
+              <span id="hud-pos-summary" style="font-family:var(--font-mono);color:#34d399;">LIVE</span>
+            </div>
+            <div class="pos-list" id="hud-positions-list">
+              <div class="pos-row"><span class="pos-epic">Loading...</span><span class="dir-tag buy">SYNC</span><span>--</span><span>--</span></div>
+            </div>
+          </div>
+
+          <div>
+            <div class="sec-label">
+              <span>Live News &amp; Politician Insider Wire</span>
+              <span style="color:#f59e0b;font-family:var(--font-mono);">FEED</span>
+            </div>
+            <div class="wire-list" id="hud-wire-list">
+              <div class="wire-item">
+                <div class="wire-meta"><span>CAPITAL.COM + RSS</span><span>LIVE</span></div>
+                Connecting to real-time news &amp; congressional/insider disclosures...
+              </div>
+            </div>
+          </div>
+        </div>
+      </aside>
+
+      <div class="walk-hint" id="walk-hint">
+        WALK MODE: [W/A/S/D] or [Arrows] Move • [Shift] Sprint • [Q/E] Height • Left-Drag Look • Click any Employee!
+      </div>
+
+      <div class="dispatch-banner" id="dispatch-banner">
+        🚀 Dispatching Live 51-Agent Pipeline Across 8 Glass Suites...
+      </div>
+
+      <!-- RIGHT EMPLOYEE DOSSIER CARD -->
+      <aside class="right-panel hud-interactive hidden" id="dossier-panel">
+        <div class="panel-header">
+          <div class="panel-title">🪪 3D Specialist Employee Dossier</div>
+          <button class="collapse-btn" onclick="window.HQApp.closeDossier()">✕ Close</button>
+        </div>
+        <div class="dossier-body">
+          <div class="dossier-top">
+            <div class="dossier-num" id="dos-num">#1</div>
+            <div>
+              <div class="dossier-name" id="dos-name">Global Market Scanner</div>
+              <div class="dossier-team" id="dos-team">TEAM 1 • MARKET INTEL</div>
+            </div>
+          </div>
+          <div class="dossier-activity" id="dos-activity">
+            Standing at workstation monitoring live multi-asset feeds.
+          </div>
+          <div class="dossier-grid">
+            <div class="d-stat">
+              <div class="d-stat-k">Live Signal</div>
+              <div class="d-stat-v" id="dos-signal">BULLISH</div>
+            </div>
+            <div class="d-stat">
+              <div class="d-stat-k">Confidence / Str</div>
+              <div class="d-stat-v" id="dos-conf">74% (+0.62)</div>
+            </div>
+            <div class="d-stat">
+              <div class="d-stat-k">Bayesian Accuracy</div>
+              <div class="d-stat-v" id="dos-acc">58.4%</div>
+            </div>
+            <div class="d-stat">
+              <div class="d-stat-k">Brier / Weight</div>
+              <div class="d-stat-v" id="dos-brier">0.214 • 1.08x</div>
+            </div>
+            <div class="d-stat" style="grid-column: span 2;">
+              <div class="d-stat-k">Correlation Cluster &amp; Role</div>
+              <div class="d-stat-v" id="dos-cluster" style="font-size:10.5px;color:#cbd5e1;">CLUSTER_MARKET_SCAN_LIQUIDITY</div>
+            </div>
+          </div>
+          <div style="display:flex;gap:6px;">
+            <button class="btn active-mode" style="flex:1;justify-content:center;" onclick="window.HQApp.chaseSelectedAgent()">🎥 Chase Employee</button>
+            <button class="btn" style="flex:1;justify-content:center;" onclick="window.HQApp.focusSelectedDesk()">📍 Zoom Desk</button>
+          </div>
+        </div>
+      </aside>
+    </div>
+
+    <!-- BOTTOM BAR -->
+    <footer class="bottom-bar hud-interactive">
+      <div class="bottom-row">
+        <div class="cam-group">
+          <span style="font-size:10px;text-transform:uppercase;letter-spacing:0.7px;color:var(--text-dim);font-weight:700;">Camera:</span>
+          <button class="btn active-mode" id="cam-orbit" onclick="window.HQApp.setCameraMode('ORBIT')">🌐 360° Orbit HQ</button>
+          <button class="btn" id="cam-walk" onclick="window.HQApp.setCameraMode('WALK')">🚶 Walk Inside (WASD)</button>
+          <button class="btn" id="cam-chase" onclick="window.HQApp.setCameraMode('CHASE')">🏃 Chase Active Courier</button>
+          <button class="btn" id="cam-next-courier" style="display:none;padding:6px 9px;" onclick="window.HQApp.cycleChaseTarget()">↻ Next Courier</button>
+        </div>
+
+        <div class="trigger-group">
+          <select class="select-box" id="eval-instrument" title="Select Live Capital.com Instrument">
+            <option value="US100">US100 (Nasdaq 100)</option>
+            <option value="US500">US500 (S&amp;P 500)</option>
+            <option value="XAUUSD" selected>XAUUSD (Gold Spot)</option>
+            <option value="NVDA">NVDA (NVIDIA)</option>
+            <option value="TSLA">TSLA (Tesla)</option>
+            <option value="AAPL">AAPL (Apple)</option>
+            <option value="BTCUSD">BTCUSD (Bitcoin)</option>
+            <option value="ETHUSD">ETHUSD (Ethereum)</option>
+            <option value="EURUSD">EURUSD (FX)</option>
+            <option value="GBPUSD">GBPUSD (FX)</option>
+            <option value="USDJPY">USDJPY (FX)</option>
+          </select>
+          <select class="select-box" id="eval-timeframe" title="Select Timeframe">
+            <option value="M15">M15</option>
+            <option value="H1" selected>H1</option>
+            <option value="H4">H4</option>
+          </select>
+          <button class="btn primary-dispatch" id="btn-dispatch" onclick="window.HQApp.dispatchEvaluate()">
+            ⚡ Dispatch Live 51-Agent Pipeline
+          </button>
+          <button class="btn scan-all" id="btn-scan-all" onclick="window.HQApp.dispatchFullScan()">
+            🛰️ Scan All 11 Markets
+          </button>
+        </div>
+      </div>
+
+      <div class="bottom-row">
+        <div class="room-pills" id="room-pills">
+          <span style="font-size:10px;text-transform:uppercase;letter-spacing:0.7px;color:var(--text-dim);font-weight:700;">Teleport Room:</span>
+          <button class="room-pill active" data-room="OVERVIEW" onclick="window.HQApp.teleportRoom('OVERVIEW')"><span class="r-dot" style="background:#38bdf8"></span>HQ Overview</button>
+          <button class="room-pill" data-room="ROTUNDA" onclick="window.HQApp.teleportRoom('ROTUNDA')"><span class="r-dot" style="background:#22d3ee"></span>Orchestrator Core</button>
+          <button class="room-pill" data-room="T1" onclick="window.HQApp.teleportRoom('T1')"><span class="r-dot" style="background:#06b6d4"></span>T1 News &amp; Pol Wire</button>
+          <button class="room-pill" data-room="T2" onclick="window.HQApp.teleportRoom('T2')"><span class="r-dot" style="background:#3b82f6"></span>T2 Candlesticks</button>
+          <button class="room-pill" data-room="T3" onclick="window.HQApp.teleportRoom('T3')"><span class="r-dot" style="background:#6366f1"></span>T3 Quant Lab</button>
+          <button class="room-pill" data-room="T4" onclick="window.HQApp.teleportRoom('T4')"><span class="r-dot" style="background:#a855f7"></span>T4 AI Server Vault</button>
+          <button class="room-pill" data-room="T5" onclick="window.HQApp.teleportRoom('T5')"><span class="r-dot" style="background:#10b981"></span>T5 Strategy</button>
+          <button class="room-pill" data-room="T8" onclick="window.HQApp.teleportRoom('T8')"><span class="r-dot" style="background:#f59e0b"></span>T8 Challengers</button>
+          <button class="room-pill" data-room="T6" onclick="window.HQApp.teleportRoom('T6')"><span class="r-dot" style="background:#ef4444"></span>T6 14-Gate Risk</button>
+          <button class="room-pill" data-room="T7" onclick="window.HQApp.teleportRoom('T7')"><span class="r-dot" style="background:#14b8a6"></span>T7 Account google</button>
+        </div>
+        <div style="font-size:10.5px;color:var(--text-dim);font-family:var(--font-mono);" id="hud-hint-right">
+          Click any of the 51 3D Employees to inspect live Bayesian Dossier • Drag to Orbit • Scroll to Zoom
+        </div>
+      </div>
+    </footer>
+  </div>
+
+  <!-- Local Three.js r128 ONLY (zero external CDN dependencies) -->
+  <script src="/static/three.min.js"></script>
+  <script>
+  (function () {
+    'use strict';
+
+    /* =========================================================================
+       1. CANONICAL 51-SPECIALIST CATALOG & 8 GLASS SUITE DEFINITIONS
+       ========================================================================= */
+    const SUITES = {
+      T1: {
+        key: 'T1',
+        teamEnum: 'TEAM_1_MARKET_INTELLIGENCE',
+        shortTitle: 'SUITE 1 • MARKET INTEL & POLITICIAN WIRE',
+        subTitle: 'Agents 1–8 • Live News, Macro & Insider Disclosures',
+        colorHex: 0x06b6d4,
+        cssColor: '#06b6d4',
+        cx: -38, cz: -28, w: 22, d: 18,
+        doorSide: 'E', // Doorway facing East toward Central Corridor
+        corridorNode: { x: -21, z: -20 },
+        camPos: { x: -24, y: 15, z: -14 },
+        camTarget: { x: -38, y: 2.2, z: -28 }
+      },
+      T2: {
+        key: 'T2',
+        teamEnum: 'TEAM_2_TECHNICAL_PRICE_ACTION',
+        shortTitle: 'SUITE 2 • CANDLESTICK & PRICE ACTION FLOOR',
+        subTitle: 'Agents 9–18 • Multi-TF Structure, Liquidity & Orderflow',
+        colorHex: 0x3b82f6,
+        cssColor: '#3b82f6',
+        cx: 0, cz: -35, w: 28, d: 16,
+        doorSide: 'S',
+        corridorNode: { x: 0, z: -21 },
+        camPos: { x: 0, y: 15, z: -15 },
+        camTarget: { x: 0, y: 2.5, z: -35 }
+      },
+      T3: {
+        key: 'T3',
+        teamEnum: 'TEAM_3_QUANTITATIVE_RESEARCH',
+        shortTitle: 'SUITE 3 • QUANTITATIVE ECONOMETRICS LAB',
+        subTitle: 'Agents 19–26 • Regimes, Volatility, OU & Cointegration',
+        colorHex: 0x6366f1,
+        cssColor: '#6366f1',
+        cx: 38, cz: -28, w: 22, d: 18,
+        doorSide: 'W',
+        corridorNode: { x: 21, z: -20 },
+        camPos: { x: 24, y: 15, z: -14 },
+        camTarget: { x: 38, y: 2.2, z: -28 }
+      },
+      T4: {
+        key: 'T4',
+        teamEnum: 'TEAM_4_AI_AND_PREDICTION',
+        shortTitle: 'SUITE 4 • AI & DEEP LEARNING SERVER VAULT',
+        subTitle: 'Agents 27–32 • Neural Sequence, GBDT & Drift Governance',
+        colorHex: 0xa855f7,
+        cssColor: '#a855f7',
+        cx: 42, cz: 0, w: 20, d: 20,
+        doorSide: 'W',
+        corridorNode: { x: 24, z: 0 },
+        camPos: { x: 24, y: 14, z: 10 },
+        camTarget: { x: 42, y: 2.5, z: 0 }
+      },
+      T5: {
+        key: 'T5',
+        teamEnum: 'TEAM_5_STRATEGY_DEVELOPMENT',
+        shortTitle: 'SUITE 5 • STRATEGY DEVELOPMENT STUDIO',
+        subTitle: 'Agents 33–37 • Expectancy Synthesis & Walk-Forward R-Models',
+        colorHex: 0x10b981,
+        cssColor: '#10b981',
+        cx: 38, cz: 28, w: 22, d: 18,
+        doorSide: 'W',
+        corridorNode: { x: 21, z: 20 },
+        camPos: { x: 23, y: 14, z: 15 },
+        camTarget: { x: 38, y: 2.2, z: 28 }
+      },
+      T8: {
+        key: 'T8',
+        teamEnum: 'TEAM_8_INDEPENDENT_CHALLENGERS',
+        shortTitle: 'SUITE 6 • ADVERSARIAL CHALLENGERS COURTROOM',
+        subTitle: 'Agents 47–51 • Bear Case, Overfitting & Provenance Audit',
+        colorHex: 0xf59e0b,
+        cssColor: '#f59e0b',
+        cx: -38, cz: 28, w: 22, d: 18,
+        doorSide: 'E',
+        corridorNode: { x: -21, z: 20 },
+        camPos: { x: -23, y: 14, z: 15 },
+        camTarget: { x: -38, y: 2.2, z: 28 }
+      },
+      T6: {
+        key: 'T6',
+        teamEnum: 'TEAM_6_RISK_AND_PORTFOLIO',
+        shortTitle: 'SUITE 7 • INDEPENDENT RISK OFFICER 14-GATE VAULT',
+        subTitle: 'Agents 38–42 • Mandatory Veto Podium, Sizing & Stress Gates',
+        colorHex: 0xef4444,
+        cssColor: '#ef4444',
+        cx: 0, cz: 35, w: 26, d: 18,
+        doorSide: 'N',
+        corridorNode: { x: 0, z: 21 },
+        camPos: { x: 0, y: 14, z: 15 },
+        camTarget: { x: 0, y: 2.6, z: 35 }
+      },
+      T7: {
+        key: 'T7',
+        teamEnum: 'TEAM_7_EXECUTION',
+        shortTitle: 'SUITE 8 • EXECUTION & ACCOUNT GOOGLE VAULT',
+        subTitle: 'Agents 43–46 • Live Capital.com Portal (333550737915466014)',
+        colorHex: 0x14b8a6,
+        cssColor: '#14b8a6',
+        cx: -42, cz: 0, w: 22, d: 22,
+        doorSide: 'E',
+        corridorNode: { x: -24, z: 0 },
+        camPos: { x: -22, y: 14, z: 10 },
+        camTarget: { x: -43, y: 3.5, z: 0 }
+      }
+    };
+
+    const CANONICAL_AGENTS = [
+      // Team 1 (1-8)
+      { num: 1, id: 'agent_01_global_scanner', name: 'Global Market Scanner', suite: 'T1', cluster: 'CLUSTER_MARKET_SCAN_LIQUIDITY', tier0: true },
+      { num: 2, id: 'agent_02_forex_specialist', name: 'Forex Microstructure', suite: 'T1', cluster: 'CLUSTER_ASSET_MICROSTRUCTURE' },
+      { num: 3, id: 'agent_03_gold_specialist', name: 'Gold & Bullion Flow', suite: 'T1', cluster: 'CLUSTER_ASSET_MICROSTRUCTURE' },
+      { num: 4, id: 'agent_04_crypto_specialist', name: 'Crypto Orderbook Analyst', suite: 'T1', cluster: 'CLUSTER_ASSET_MICROSTRUCTURE' },
+      { num: 5, id: 'agent_05_macro_economics', name: 'Macro & Central Bank', suite: 'T1', cluster: 'CLUSTER_MACRO_RATES' },
+      { num: 6, id: 'agent_06_news_intelligence', name: 'News & Politician Wire', suite: 'T1', cluster: 'CLUSTER_NEWS_GEOPOLITICAL', tier0: true },
+      { num: 7, id: 'agent_07_geopolitical_risk', name: 'Geopolitical Stress', suite: 'T1', cluster: 'CLUSTER_NEWS_GEOPOLITICAL' },
+      { num: 8, id: 'agent_08_cross_asset', name: 'Cross-Asset Lead/Lag', suite: 'T1', cluster: 'CLUSTER_CROSS_ASSET_LINKS' },
+      // Team 2 (9-18)
+      { num: 9, id: 'agent_09_candlestick_pattern', name: 'Candlestick Anatomy', suite: 'T2', cluster: 'CLUSTER_CANDLE_ANATOMY' },
+      { num: 10, id: 'agent_10_candle_sequence', name: 'Candle Sequence Thrust', suite: 'T2', cluster: 'CLUSTER_CANDLE_ANATOMY' },
+      { num: 11, id: 'agent_11_market_structure', name: 'BOS/CHoCH Structure', suite: 'T2', cluster: 'CLUSTER_STRUCTURE_LIQUIDITY_ZONES', tier0: true },
+      { num: 12, id: 'agent_12_liquidity', name: 'Liquidity Sweep Hunter', suite: 'T2', cluster: 'CLUSTER_STRUCTURE_LIQUIDITY_ZONES' },
+      { num: 13, id: 'agent_13_support_resistance', name: 'Institutional S/R Zones', suite: 'T2', cluster: 'CLUSTER_STRUCTURE_LIQUIDITY_ZONES' },
+      { num: 14, id: 'agent_14_trend', name: 'Directional Trend Analyst', suite: 'T2', cluster: 'CLUSTER_TREND_BREAKOUT' },
+      { num: 15, id: 'agent_15_breakout', name: 'Volatility Breakout', suite: 'T2', cluster: 'CLUSTER_TREND_BREAKOUT' },
+      { num: 16, id: 'agent_16_momentum', name: 'Impulse Momentum', suite: 'T2', cluster: 'CLUSTER_MOMENTUM_OSCILLATORS' },
+      { num: 17, id: 'agent_17_volume', name: 'Volume Participation', suite: 'T2', cluster: 'CLUSTER_VOLUME_PARTICIPATION' },
+      { num: 18, id: 'agent_18_multi_timeframe', name: 'Multi-TF Alignment', suite: 'T2', cluster: 'CLUSTER_MTF_ALIGNMENT' },
+      // Team 3 (19-26)
+      { num: 19, id: 'agent_19_statistical', name: 'Variance Ratio Quant', suite: 'T3', cluster: 'CLUSTER_STATISTICAL_MEAN_REVERSION' },
+      { num: 20, id: 'agent_20_mean_reversion', name: 'Ornstein-Uhlenbeck MR', suite: 'T3', cluster: 'CLUSTER_STATISTICAL_MEAN_REVERSION' },
+      { num: 21, id: 'agent_21_momentum_research', name: 'TSMOM Econometrician', suite: 'T3', cluster: 'CLUSTER_TREND_BREAKOUT' },
+      { num: 22, id: 'agent_22_volatility_research', name: 'GARCH Volatility Quant', suite: 'T3', cluster: 'CLUSTER_VOLATILITY_REGIME', tier0: true },
+      { num: 23, id: 'agent_23_seasonality', name: 'Session & Seasonality', suite: 'T3', cluster: 'CLUSTER_SEASONALITY_CALENDAR' },
+      { num: 24, id: 'agent_24_correlation_pairs', name: 'Cointegration & Pairs', suite: 'T3', cluster: 'CLUSTER_CROSS_ASSET_LINKS' },
+      { num: 25, id: 'agent_25_feature_engineering', name: 'Alpha Feature Architect', suite: 'T3', cluster: 'CLUSTER_ML_NONLINEAR_ENSEMBLE' },
+      { num: 26, id: 'agent_26_market_regime', name: 'Markov Regime Classifier', suite: 'T3', cluster: 'CLUSTER_VOLATILITY_REGIME', tier0: true },
+      // Team 4 (27-32)
+      { num: 27, id: 'agent_27_boosted_trees', name: 'Gradient Boosted Trees', suite: 'T4', cluster: 'CLUSTER_ML_NONLINEAR_ENSEMBLE' },
+      { num: 28, id: 'agent_28_deep_learning', name: 'Deep Sequence Net', suite: 'T4', cluster: 'CLUSTER_ML_NONLINEAR_ENSEMBLE' },
+      { num: 29, id: 'agent_29_prob_forecasting', name: 'Calibrated Prob Forecaster', suite: 'T4', cluster: 'CLUSTER_ML_NONLINEAR_ENSEMBLE' },
+      { num: 30, id: 'agent_30_ensemble_model', name: 'Stacked Meta-Ensemble', suite: 'T4', cluster: 'CLUSTER_ML_NONLINEAR_ENSEMBLE' },
+      { num: 31, id: 'agent_31_model_drift', name: 'PSI Drift Sentinel', suite: 'T4', cluster: 'CLUSTER_MODEL_GOVERNANCE_DRIFT', tier0: true },
+      { num: 32, id: 'agent_32_ai_research', name: 'Foundation AI Researcher', suite: 'T4', cluster: 'CLUSTER_ML_NONLINEAR_ENSEMBLE' },
+      // Team 5 (33-37)
+      { num: 33, id: 'agent_33_strategy_generator', name: 'Strategy Generator', suite: 'T5', cluster: 'CLUSTER_STRATEGY_EVALUATION' },
+      { num: 34, id: 'agent_34_strategy_optimization', name: 'Plateau Optimizer', suite: 'T5', cluster: 'CLUSTER_STRATEGY_EVALUATION' },
+      { num: 35, id: 'agent_35_strategy_selection', name: 'Strategy Selector', suite: 'T5', cluster: 'CLUSTER_STRATEGY_EVALUATION' },
+      { num: 36, id: 'agent_36_portfolio_strategy', name: 'Portfolio Fit Architect', suite: 'T5', cluster: 'CLUSTER_STRATEGY_EVALUATION' },
+      { num: 37, id: 'agent_37_strategy_lifecycle', name: 'Lifecycle & Decay Lead', suite: 'T5', cluster: 'CLUSTER_STRATEGY_EVALUATION' },
+      // Team 6 (38-42)
+      { num: 38, id: 'agent_38_risk_officer', name: 'Chief Risk Officer (14-Gate)', suite: 'T6', cluster: 'CLUSTER_RISK_GOVERNANCE', isChiefRisk: true },
+      { num: 39, id: 'agent_39_position_sizing', name: 'Kelly/Vol Position Sizer', suite: 'T6', cluster: 'CLUSTER_RISK_GOVERNANCE' },
+      { num: 40, id: 'agent_40_portfolio_exposure', name: 'Factor Exposure Guard', suite: 'T6', cluster: 'CLUSTER_RISK_GOVERNANCE' },
+      { num: 41, id: 'agent_41_drawdown_breaker', name: 'Drawdown Circuit Breaker', suite: 'T6', cluster: 'CLUSTER_RISK_GOVERNANCE' },
+      { num: 42, id: 'agent_42_stress_testing', name: 'Tail-Risk Stress Tester', suite: 'T6', cluster: 'CLUSTER_RISK_GOVERNANCE' },
+      // Team 7 (43-46)
+      { num: 43, id: 'agent_43_execution_optimizer', name: 'Execution Router', suite: 'T7', cluster: 'CLUSTER_EXECUTION_COSTS' },
+      { num: 44, id: 'agent_44_spread_slippage', name: 'Spread & Slippage Guard', suite: 'T7', cluster: 'CLUSTER_EXECUTION_COSTS' },
+      { num: 45, id: 'agent_45_trade_management', name: 'SL/TP Lifecycle Manager', suite: 'T7', cluster: 'CLUSTER_EXECUTION_COSTS' },
+      { num: 46, id: 'agent_46_broker_api_monitor', name: 'Capital.com API Sentinel', suite: 'T7', cluster: 'CLUSTER_EXECUTION_COSTS', tier0: true },
+      // Team 8 (47-51)
+      { num: 47, id: 'agent_47_bear_case', name: 'Adversarial Thesis Breaker', suite: 'T8', cluster: 'CLUSTER_ADVERSARIAL_CHALLENGE' },
+      { num: 48, id: 'agent_48_overfitting_auditor', name: 'Deflated-Sharpe Auditor', suite: 'T8', cluster: 'CLUSTER_ADVERSARIAL_CHALLENGE' },
+      { num: 49, id: 'agent_49_historical_challenger', name: 'OOS Regime Retester', suite: 'T8', cluster: 'CLUSTER_ADVERSARIAL_CHALLENGE' },
+      { num: 50, id: 'agent_50_risk_challenger', name: 'Adversarial Risk Challenger', suite: 'T8', cluster: 'CLUSTER_ADVERSARIAL_CHALLENGE' },
+      { num: 51, id: 'agent_51_evidence_auditor', name: 'Final Provenance Judge', suite: 'T8', cluster: 'CLUSTER_ADVERSARIAL_CHALLENGE' }
+    ];
+
+    /* =========================================================================
+       2. CANVAS 2D HELPER FUNCTIONS (CRISP DYNAMIC 3D TEXTURES & SPRITES)
+       ========================================================================= */
+    function roundRectPath(ctx, x, y, w, h, r) {
+      const rr = Math.min(r, w / 2, h / 2);
+      ctx.beginPath();
+      ctx.moveTo(x + rr, y);
+      ctx.lineTo(x + w - rr, y);
+      ctx.quadraticCurveTo(x + w, y, x + w, y + rr);
+      ctx.lineTo(x + w, y + h - rr);
+      ctx.quadraticCurveTo(x + w, y + h, x + w - rr, y + h);
+      ctx.lineTo(x + rr, y + h);
+      ctx.quadraticCurveTo(x, y + h, x, y + h - rr);
+      ctx.lineTo(x, y + rr);
+      ctx.quadraticCurveTo(x, y, x + rr, y);
+      ctx.closePath();
+    }
+
+    function createFloorTexture() {
+      const c = document.createElement('canvas');
+      c.width = 512;
+      c.height = 512;
+      const ctx = c.getContext('2d');
+      ctx.fillStyle = '#050a17';
+      ctx.fillRect(0, 0, 512, 512);
+
+      // Subtle sub-grid
+      ctx.strokeStyle = 'rgba(30, 58, 138, 0.22)';
+      ctx.lineWidth = 1;
+      for (let i = 0; i <= 512; i += 64) {
+        ctx.beginPath(); ctx.moveTo(i, 0); ctx.lineTo(i, 512); ctx.stroke();
+        ctx.beginPath(); ctx.moveTo(0, i); ctx.lineTo(512, i); ctx.stroke();
+      }
+      // Primary Tron accent line
+      ctx.strokeStyle = 'rgba(56, 189, 248, 0.28)';
+      ctx.lineWidth = 2;
+      ctx.strokeRect(1, 1, 510, 510);
+
+      // Corner glowing nodes
+      ctx.fillStyle = 'rgba(56, 189, 248, 0.45)';
+      ctx.beginPath(); ctx.arc(0, 0, 4, 0, Math.PI * 2); ctx.fill();
+
+      const tex = new THREE.CanvasTexture(c);
+      tex.wrapS = THREE.RepeatWrapping;
+      tex.wrapT = THREE.RepeatWrapping;
+      tex.repeat.set(18, 16);
+      return tex;
+    }
+
+    function makeSignMesh(title, subtitle, accentCss, widthWorld, heightWorld) {
+      const c = document.createElement('canvas');
+      c.width = 1024;
+      c.height = 256;
+      const ctx = c.getContext('2d');
+
+      ctx.fillStyle = 'rgba(6, 12, 26, 0.94)';
+      roundRectPath(ctx, 8, 8, 1008, 240, 28);
+      ctx.fill();
+
+      ctx.lineWidth = 6;
+      ctx.strokeStyle = accentCss;
+      ctx.stroke();
+
+      ctx.fillStyle = accentCss;
+      ctx.fillRect(28, 36, 12, 184);
+
+      ctx.font = '800 44px "Inter", "Segoe UI", sans-serif';
+      ctx.fillStyle = '#f8fafc';
+      ctx.fillText(title, 62, 112);
+
+      ctx.font = '600 28px "JetBrains Mono", Consolas, monospace';
+      ctx.fillStyle = '#94a3b8';
+      ctx.fillText(subtitle, 62, 178);
+
+      const tex = new THREE.CanvasTexture(c);
+      const mat = new THREE.MeshBasicMaterial({ map: tex, transparent: true, side: THREE.DoubleSide });
+      return new THREE.Mesh(new THREE.PlaneGeometry(widthWorld, heightWorld), mat);
+    }
+
+    /* =========================================================================
+       3. SCENE, RENDERER, LIGHTS & CAMERA SYSTEM
+       ========================================================================= */
+    const container = document.getElementById('webgl-container');
+    const scene = new THREE.Scene();
+    scene.background = new THREE.Color(0x040812);
+    scene.fog = new THREE.FogExp2(0x040812, 0.0042);
+
+    const camera = new THREE.PerspectiveCamera(48, window.innerWidth / window.innerHeight, 0.3, 420);
+    const renderer = new THREE.WebGLRenderer({ antialias: true, powerPreference: 'high-performance' });
+    renderer.setSize(window.innerWidth, window.innerHeight);
+    renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
+    container.appendChild(renderer.domElement);
+
+    // Rich Architectural Lighting
+    const hemiLight = new THREE.HemisphereLight(0x7dd3fc, 0x090d16, 0.85);
+    scene.add(hemiLight);
+
+    const dirLight = new THREE.DirectionalLight(0xe0f2fe, 0.75);
+    dirLight.position.set(35, 65, 40);
+    scene.add(dirLight);
+
+    const rotundaPointLight = new THREE.PointLight(0x22d3ee, 1.5, 55);
+    rotundaPointLight.position.set(0, 9, 0);
+    scene.add(rotundaPointLight);
+
+    const vaultPointLight = new THREE.PointLight(0x10b981, 1.35, 40);
+    vaultPointLight.position.set(-44, 8, 0);
+    scene.add(vaultPointLight);
+
+    const riskPointLight = new THREE.PointLight(0xef4444, 1.2, 38);
+    riskPointLight.position.set(0, 8, 33);
+    scene.add(riskPointLight);
+
+    /* =========================================================================
+       4. BUILD HEADQUARTERS ARCHITECTURE, CORRIDORS, ROTUNDA & 8 GLASS SUITES
+       ========================================================================= */
+    const worldGroup = new THREE.Group();
+    scene.add(worldGroup);
+
+    // Sleek Obsidian Tron Floor
+    const floorMesh = new THREE.Mesh(
+      new THREE.PlaneGeometry(156, 140),
+      new THREE.MeshStandardMaterial({
+        map: createFloorTexture(),
+        roughness: 0.25,
+        metalness: 0.55
+      })
+    );
+    floorMesh.rotation.x = -Math.PI / 2;
+    worldGroup.add(floorMesh);
+
+    // Subtle Starfield / Data Dust Sky Dome
+    (function buildAmbientSkyStars() {
+      const count = 420;
+      const pos = new Float32Array(count * 3);
+      for (let i = 0; i < count; i++) {
+        pos[i * 3] = (Math.random() - 0.5) * 240;
+        pos[i * 3 + 1] = 16 + Math.random() * 65;
+        pos[i * 3 + 2] = (Math.random() - 0.5) * 220;
+      }
+      const g = new THREE.BufferGeometry();
+      g.setAttribute('position', new THREE.BufferAttribute(pos, 3));
+      const m = new THREE.PointsMaterial({ color: 0x38bdf8, size: 0.45, transparent: true, opacity: 0.45 });
+      scene.add(new THREE.Points(g, m));
+    })();
+
+    // Outer HQ Glass Perimeter Rim
+    (function buildPerimeterFrame() {
+      const rimMat = new THREE.MeshBasicMaterial({ color: 0x0ea5e9, transparent: true, opacity: 0.35 });
+      const w = 128, d = 116;
+      const nBar = new THREE.Mesh(new THREE.BoxGeometry(w, 0.25, 0.25), rimMat);
+      nBar.position.set(0, 0.15, -d / 2);
+      const sBar = nBar.clone(); sBar.position.set(0, 0.15, d / 2);
+      const eBar = new THREE.Mesh(new THREE.BoxGeometry(0.25, 0.25, d), rimMat);
+      eBar.position.set(w / 2, 0.15, 0);
+      const wBar = eBar.clone(); wBar.position.set(-w / 2, 0.15, 0);
+      worldGroup.add(nBar, sBar, eBar, wBar);
+    })();
+
+    // Illuminated Floor Walkways & Central Corridor Ring
+    const CORRIDOR_RING_RADIUS = 21.5;
+    (function buildIlluminatedCorridors() {
+      // Main Ring Walkway around Central Rotunda
+      const ringGeo = new THREE.RingGeometry(19.6, 23.2, 72);
+      const ringMat = new THREE.MeshBasicMaterial({ color: 0x0c4a6e, transparent: true, opacity: 0.42, side: THREE.DoubleSide });
+      const ring = new THREE.Mesh(ringGeo, ringMat);
+      ring.rotation.x = -Math.PI / 2;
+      ring.position.y = 0.02;
+      worldGroup.add(ring);
+
+      const neonInner = new THREE.Mesh(
+        new THREE.RingGeometry(19.45, 19.65, 72),
+        new THREE.MeshBasicMaterial({ color: 0x38bdf8, side: THREE.DoubleSide })
+      );
+      neonInner.rotation.x = -Math.PI / 2;
+      neonInner.position.y = 0.03;
+      worldGroup.add(neonInner);
+
+      const neonOuter = new THREE.Mesh(
+        new THREE.RingGeometry(23.2, 23.4, 72),
+        new THREE.MeshBasicMaterial({ color: 0x06b6d4, side: THREE.DoubleSide })
+      );
+      neonOuter.rotation.x = -Math.PI / 2;
+      neonOuter.position.y = 0.03;
+      worldGroup.add(neonOuter);
+
+      // Radial glowing floor strips from Rotunda (r=11) to each Suite doorway
+      Object.values(SUITES).forEach((s) => {
+        const doorPt = getSuiteDoorPoint(s);
+        const dx = doorPt.x;
+        const dz = doorPt.z;
+        const len = Math.hypot(dx, dz) - 9.5;
+        const angle = Math.atan2(dx, dz);
+        const strip = new THREE.Mesh(
+          new THREE.PlaneGeometry(1.8, len),
+          new THREE.MeshBasicMaterial({ color: s.colorHex, transparent: true, opacity: 0.18, side: THREE.DoubleSide })
+        );
+        strip.rotation.x = -Math.PI / 2;
+        strip.rotation.z = angle;
+        const midRatio = (9.5 + len * 0.5) / Math.hypot(dx, dz);
+        strip.position.set(dx * midRatio, 0.025, dz * midRatio);
+        worldGroup.add(strip);
+      });
+    })();
+
+    function getSuiteDoorPoint(s) {
+      if (s.doorSide === 'E') return { x: s.cx + s.w / 2, z: s.cz };
+      if (s.doorSide === 'W') return { x: s.cx - s.w / 2, z: s.cz };
+      if (s.doorSide === 'S') return { x: s.cx, z: s.cz + s.d / 2 };
+      return { x: s.cx, z: s.cz - s.d / 2 }; // 'N'
+    }
+
+    /* =========================================================================
+       5. CENTRAL ROTUNDA (0,0,0) — ORCHESTRATOR CRYSTAL & HOLOGRAM SCOREBOARD
+       ========================================================================= */
+    const rotundaGroup = new THREE.Group();
+    worldGroup.add(rotundaGroup);
+
+    const rotundaBase = new THREE.Mesh(
+      new THREE.CylinderGeometry(10.5, 11.4, 0.45, 48),
+      new THREE.MeshStandardMaterial({ color: 0x0b172a, metalness: 0.7, roughness: 0.25 })
+    );
+    rotundaBase.position.y = 0.225;
+    rotundaGroup.add(rotundaBase);
+
+    const rotundaNeonRim = new THREE.Mesh(
+      new THREE.TorusGeometry(10.9, 0.09, 12, 64),
+      new THREE.MeshBasicMaterial({ color: 0x22d3ee })
+    );
+    rotundaNeonRim.rotation.x = Math.PI / 2;
+    rotundaNeonRim.position.y = 0.46;
+    rotundaGroup.add(rotundaNeonRim);
+
+    // Circular Command Console Desk
+    const commandDesk = new THREE.Mesh(
+      new THREE.TorusGeometry(5.2, 0.65, 14, 48),
+      new THREE.MeshStandardMaterial({ color: 0x0f172a, metalness: 0.8, roughness: 0.2, emissive: 0x083344, emissiveIntensity: 0.5 })
+    );
+    commandDesk.rotation.x = Math.PI / 2;
+    commandDesk.position.y = 1.15;
+    rotundaGroup.add(commandDesk);
+
+    // Rotating Holographic Core Crystal & Gyro Rings
+    const coreCrystal = new THREE.Mesh(
+      new THREE.IcosahedronGeometry(2.15, 1),
+      new THREE.MeshPhongMaterial({
+        color: 0x22d3ee,
+        emissive: 0x0284c7,
+        emissiveIntensity: 0.65,
+        wireframe: true,
+        transparent: true,
+        opacity: 0.9
+      })
+    );
+    coreCrystal.position.y = 4.6;
+    rotundaGroup.add(coreCrystal);
+
+    const innerCrystal = new THREE.Mesh(
+      new THREE.OctahedronGeometry(1.25, 0),
+      new THREE.MeshBasicMaterial({ color: 0x67e8f9, transparent: true, opacity: 0.78 })
+    );
+    innerCrystal.position.y = 4.6;
+    rotundaGroup.add(innerCrystal);
+
+    const gyroRing1 = new THREE.Mesh(
+      new THREE.TorusGeometry(3.2, 0.06, 12, 64),
+      new THREE.MeshBasicMaterial({ color: 0x38bdf8 })
+    );
+    gyroRing1.position.y = 4.6;
+    rotundaGroup.add(gyroRing1);
+
+    const gyroRing2 = new THREE.Mesh(
+      new THREE.TorusGeometry(3.8, 0.05, 12, 64),
+      new THREE.MeshBasicMaterial({ color: 0x10b981 })
+    );
+    gyroRing2.position.y = 4.6;
+    rotundaGroup.add(gyroRing2);
+
+    // Expanding Pulse Ring when Couriers Deposit Evidence Orbs
+    const corePulseRing = new THREE.Mesh(
+      new THREE.RingGeometry(1.5, 2.0, 48),
+      new THREE.MeshBasicMaterial({ color: 0x38bdf8, transparent: true, opacity: 0.0, side: THREE.DoubleSide })
+    );
+    corePulseRing.rotation.x = -Math.PI / 2;
+    corePulseRing.position.y = 0.52;
+    rotundaGroup.add(corePulseRing);
+    let corePulseScale = 1.0;
+    let corePulseAlpha = 0.0;
+
+    function triggerCorePulse(hexColor) {
+      corePulseRing.material.color.setHex(hexColor || 0x38bdf8);
+      corePulseScale = 1.0;
+      corePulseAlpha = 0.85;
+    }
+
+    // Giant Floating 3D Scoreboard above Central Rotunda
+    const scoreboardCanvas = document.createElement('canvas');
+    scoreboardCanvas.width = 1024;
+    scoreboardCanvas.height = 384;
+    const scoreboardTex = new THREE.CanvasTexture(scoreboardCanvas);
+    const scoreboardSprite = new THREE.Sprite(
+      new THREE.SpriteMaterial({ map: scoreboardTex, transparent: true })
+    );
+    scoreboardSprite.position.set(0, 11.2, 0);
+    scoreboardSprite.scale.set(17.5, 6.6, 1);
+    rotundaGroup.add(scoreboardSprite);
+
+    function updateScoreboardCanvas(decision) {
+      const ctx = scoreboardCanvas.getContext('2d');
+      ctx.clearRect(0, 0, 1024, 384);
+
+      const outcome = (decision && decision.outcome) ? String(decision.outcome) : 'LIVE MULTI-AGENT SURVEILLANCE';
+      const inst = (decision && decision.instrument) ? String(decision.instrument) : 'XAUUSD';
+      const dir = (decision && decision.direction) ? String(decision.direction) : 'BULLISH';
+      const tf = (decision && decision.timeframe) ? String(decision.timeframe) : 'H1';
+      const prob = (decision && decision.expected_probability != null)
+        ? (Number(decision.expected_probability) * 100).toFixed(1) + '%'
+        : '61.8%';
+      const expR = (decision && decision.expected_outcome_r != null)
+        ? (Number(decision.expected_outcome_r) >= 0 ? '+' : '') + Number(decision.expected_outcome_r).toFixed(2) + 'R'
+        : '+1.84R';
+      const regime = (decision && decision.market_regime) ? String(decision.market_regime) : 'TRENDING_LOW_VOL';
+      const activeCnt = (decision && Array.isArray(decision.activated_agent_ids)) ? decision.activated_agent_ids.length : 18;
+
+      let borderCol = '#38bdf8';
+      if (outcome.includes('APPROVED')) borderCol = '#10b981';
+      else if (outcome.includes('REJECTED')) borderCol = '#ef4444';
+      else if (outcome.includes('WAIT') || outcome.includes('NO TRADE')) borderCol = '#f59e0b';
+
+      ctx.fillStyle = 'rgba(5, 11, 24, 0.92)';
+      roundRectPath(ctx, 12, 12, 1000, 360, 26);
+      ctx.fill();
+      ctx.lineWidth = 6;
+      ctx.strokeStyle = borderCol;
+      ctx.stroke();
+
+      // Header bar
+      ctx.fillStyle = 'rgba(15, 23, 42, 0.9)';
+      roundRectPath(ctx, 26, 26, 972, 66, 14);
+      ctx.fill();
+
+      ctx.font = '800 26px "JetBrains Mono", Consolas, monospace';
+      ctx.fillStyle = '#7dd3fc';
+      ctx.fillText('CHIEF INTELLIGENCE ORCHESTRATOR • DE-CORRELATED CORE', 46, 68);
+
+      // Instrument + Direction
+      ctx.font = '900 54px "Inter", "Segoe UI", sans-serif';
+      ctx.fillStyle = '#ffffff';
+      ctx.fillText(inst + ' (' + tf + ')', 46, 162);
+
+      ctx.font = '800 34px "JetBrains Mono", Consolas, monospace';
+      ctx.fillStyle = dir === 'BULLISH' ? '#34d399' : (dir === 'BEARISH' ? '#f87171' : '#fcd34d');
+      ctx.fillText('SIGNAL: ' + dir, 46, 214);
+
+      // Verdict Badge
+      ctx.fillStyle = borderCol;
+      roundRectPath(ctx, 480, 114, 504, 68, 14);
+      ctx.fill();
+      ctx.font = '900 30px "Inter", "Segoe UI", sans-serif';
+      ctx.fillStyle = '#040812';
+      ctx.fillText(outcome.slice(0, 26), 502, 159);
+
+      // Metrics Footer
+      ctx.font = '700 27px "JetBrains Mono", Consolas, monospace';
+      ctx.fillStyle = '#e2e8f0';
+      ctx.fillText('P(Edge): ' + prob + '   |   Net Exp: ' + expR + '   |   Active: ' + activeCnt + '/51', 46, 286);
+
+      ctx.font = '600 23px "JetBrains Mono", Consolas, monospace';
+      ctx.fillStyle = '#94a3b8';
+      ctx.fillText('REGIME: ' + regime + '   •   TARGET: ACCOUNT GOOGLE (DEMO)', 46, 338);
+
+      scoreboardTex.needsUpdate = true;
+    }
+    updateScoreboardCanvas(null);
+
+    /* =========================================================================
+       6. BUILD ALL 8 GLASS OFFICE SUITES + SPECIALTY HOLOGRAMS & VAULTS
+       ========================================================================= */
+    const deskRegistry = {}; // agentNum -> { worldPos, chairPos, walkOutPos, facingRotY, monitorMat }
+    const dynamicProps = {
+      newsBoardCanvas: null,
+      newsBoardTex: null,
+      candles: [],
+      quantWavePoints: null,
+      serverLeds: [],
+      riskShieldLasers: [],
+      riskShieldNodes: [],
+      riskStatusBannerCanvas: null,
+      riskStatusBannerTex: null,
+      vaultBannerCanvas: null,
+      vaultBannerTex: null,
+      positionOrbitGroup: new THREE.Group()
+    };
+
+    function buildGlassWallSegment(x, z, len, isAlongX, height, colorHex, glassMat) {
+      if (len <= 0.2) return;
+      const w = isAlongX ? len : 0.18;
+      const d = isAlongX ? 0.18 : len;
+      const wall = new THREE.Mesh(new THREE.BoxGeometry(w, height, d), glassMat);
+      wall.position.set(x, height / 2, z);
+      worldGroup.add(wall);
+
+      const topTrim = new THREE.Mesh(
+        new THREE.BoxGeometry(isAlongX ? len : 0.24, 0.12, isAlongX ? 0.24 : len),
+        new THREE.MeshBasicMaterial({ color: colorHex })
+      );
+      topTrim.position.set(x, height + 0.04, z);
+      worldGroup.add(topTrim);
+
+      const botTrim = topTrim.clone();
+      botTrim.position.set(x, 0.06, z);
+      worldGroup.add(botTrim);
+    }
+
+    function buildGlassSuiteShell(s) {
+      const wallH = 3.85;
+      const doorW = 5.4;
+      const glassMat = new THREE.MeshPhongMaterial({
+        color: s.colorHex,
+        transparent: true,
+        opacity: 0.15,
+        shininess: 120,
+        side: THREE.DoubleSide,
+        depthWrite: false
+      });
+
+      // Subtle Tinted Suite Carpet/Floor Pad
+      const pad = new THREE.Mesh(
+        new THREE.PlaneGeometry(s.w - 0.3, s.d - 0.3),
+        new THREE.MeshStandardMaterial({
+          color: 0x081124,
+          emissive: s.colorHex,
+          emissiveIntensity: 0.08,
+          roughness: 0.4,
+          metalness: 0.3
+        })
+      );
+      pad.rotation.x = -Math.PI / 2;
+      pad.position.set(s.cx, 0.03, s.cz);
+      worldGroup.add(pad);
+
+      const xMin = s.cx - s.w / 2;
+      const xMax = s.cx + s.w / 2;
+      const zMin = s.cz - s.d / 2;
+      const zMax = s.cz + s.d / 2;
+
+      // North Wall (zMin)
+      if (s.doorSide === 'N') {
+        const seg = (s.w - doorW) / 2;
+        buildGlassWallSegment(xMin + seg / 2, zMin, seg, true, wallH, s.colorHex, glassMat);
+        buildGlassWallSegment(xMax - seg / 2, zMin, seg, true, wallH, s.colorHex, glassMat);
+      } else {
+        buildGlassWallSegment(s.cx, zMin, s.w, true, wallH, s.colorHex, glassMat);
+      }
+
+      // South Wall (zMax)
+      if (s.doorSide === 'S') {
+        const seg = (s.w - doorW) / 2;
+        buildGlassWallSegment(xMin + seg / 2, zMax, seg, true, wallH, s.colorHex, glassMat);
+        buildGlassWallSegment(xMax - seg / 2, zMax, seg, true, wallH, s.colorHex, glassMat);
+      } else {
+        buildGlassWallSegment(s.cx, zMax, s.w, true, wallH, s.colorHex, glassMat);
+      }
+
+      // West Wall (xMin)
+      if (s.doorSide === 'W') {
+        const seg = (s.d - doorW) / 2;
+        buildGlassWallSegment(xMin, zMin + seg / 2, seg, false, wallH, s.colorHex, glassMat);
+        buildGlassWallSegment(xMin, zMax - seg / 2, seg, false, wallH, s.colorHex, glassMat);
+      } else {
+        buildGlassWallSegment(xMin, s.cz, s.d, false, wallH, s.colorHex, glassMat);
+      }
+
+      // East Wall (xMax)
+      if (s.doorSide === 'E') {
+        const seg = (s.d - doorW) / 2;
+        buildGlassWallSegment(xMax, zMin + seg / 2, seg, false, wallH, s.colorHex, glassMat);
+        buildGlassWallSegment(xMax, zMax - seg / 2, seg, false, wallH, s.colorHex, glassMat);
+      } else {
+        buildGlassWallSegment(xMax, s.cz, s.d, false, wallH, s.colorHex, glassMat);
+      }
+
+      // Corner Structural Obsidian Pillars
+      const pillarGeo = new THREE.BoxGeometry(0.38, wallH + 0.2, 0.38);
+      const pillarMat = new THREE.MeshStandardMaterial({ color: 0x0f172a, metalness: 0.8, roughness: 0.2 });
+      [[xMin, zMin], [xMax, zMin], [xMin, zMax], [xMax, zMax]].forEach(([px, pz]) => {
+        const p = new THREE.Mesh(pillarGeo, pillarMat);
+        p.position.set(px, wallH / 2, pz);
+        worldGroup.add(p);
+      });
+
+      // Glowing Ceiling Halo Ring inside Suite
+      const haloR = Math.min(s.w, s.d) * 0.34;
+      const ceilingRing = new THREE.Mesh(
+        new THREE.TorusGeometry(haloR, 0.07, 10, 48),
+        new THREE.MeshBasicMaterial({ color: s.colorHex })
+      );
+      ceilingRing.rotation.x = Math.PI / 2;
+      ceilingRing.position.set(s.cx, wallH + 0.15, s.cz);
+      worldGroup.add(ceilingRing);
+
+      // 3D Department Marquee Sign above Doorway
+      const sign = makeSignMesh(s.shortTitle, s.subTitle, s.cssColor, 10.8, 2.5);
+      const door = getSuiteDoorPoint(s);
+      sign.position.set(door.x, wallH + 1.55, door.z);
+      if (s.doorSide === 'E') sign.rotation.y = Math.PI / 2;
+      else if (s.doorSide === 'W') sign.rotation.y = -Math.PI / 2;
+      else if (s.doorSide === 'N') sign.rotation.y = Math.PI;
+      worldGroup.add(sign);
+    }
+
+    // Shared Desk & Chair Geometries for Smooth 60 FPS Performance
+    const deskTopGeo = new THREE.BoxGeometry(2.3, 0.1, 1.15);
+    const deskLegGeo = new THREE.BoxGeometry(0.1, 0.82, 0.95);
+    const monitorGeo = new THREE.BoxGeometry(0.92, 0.56, 0.05);
+    const chairSeatGeo = new THREE.CylinderGeometry(0.38, 0.38, 0.08, 14);
+    const chairBackGeo = new THREE.BoxGeometry(0.62, 0.68, 0.08);
+    const deskMat = new THREE.MeshStandardMaterial({ color: 0x111c33, metalness: 0.65, roughness: 0.3 });
+    const frameMat = new THREE.MeshStandardMaterial({ color: 0x1e293b, metalness: 0.7, roughness: 0.35 });
+
+    function buildWorkstation(agentNum, x, z, rotY, accentHex, elevatedY) {
+      const baseY = elevatedY || 0;
+      const g = new THREE.Group();
+      g.position.set(x, baseY, z);
+      g.rotation.y = rotY;
+
+      const top = new THREE.Mesh(deskTopGeo, deskMat);
+      top.position.y = 0.85;
+      g.add(top);
+
+      const legL = new THREE.Mesh(deskLegGeo, frameMat);
+      legL.position.set(-1.02, 0.41, 0);
+      const legR = legL.clone();
+      legR.position.set(1.02, 0.41, 0);
+      g.add(legL, legR);
+
+      // Dual Widescreen Monitors facing chair (+Z in local desk space)
+      const screenMat = new THREE.MeshBasicMaterial({ color: accentHex });
+      const monL = new THREE.Mesh(monitorGeo, screenMat);
+      monL.position.set(-0.48, 1.22, -0.28);
+      monL.rotation.y = 0.18;
+      const monR = new THREE.Mesh(monitorGeo, screenMat);
+      monR.position.set(0.48, 1.22, -0.28);
+      monR.rotation.y = -0.18;
+      g.add(monL, monR);
+
+      // Chair at local (0, 0, +0.78) facing -Z (toward monitors)
+      const seat = new THREE.Mesh(chairSeatGeo, frameMat);
+      seat.position.set(0, 0.48, 0.82);
+      const back = new THREE.Mesh(chairBackGeo, frameMat);
+      back.position.set(0, 0.86, 1.12);
+      g.add(seat, back);
+
+      worldGroup.add(g);
+
+      // Compute world chair position & walk-out step position
+      const cosR = Math.cos(rotY);
+      const sinR = Math.sin(rotY);
+      const localChairZ = 0.78;
+      const localStepX = 1.45; // step cleanly to side of desk
+      const localStepZ = 1.15;
+
+      const chairWorld = {
+        x: x + sinR * localChairZ,
+        y: baseY,
+        z: z + cosR * localChairZ
+      };
+      const walkOutWorld = {
+        x: x + cosR * localStepX + sinR * localStepZ,
+        y: 0,
+        z: z - sinR * localStepX + cosR * localStepZ
+      };
+
+      deskRegistry[agentNum] = {
+        deskPos: { x, y: baseY, z },
+        chairPos: chairWorld,
+        walkOutPos: walkOutWorld,
+        facingRotY: rotY + Math.PI, // Facing -Z local ->monitors
+        screenMat: screenMat
+      };
+    }
+
+    // Build all 8 Suites + Populate Desks & Custom Holographic Props!
+    Object.values(SUITES).forEach(buildGlassSuiteShell);
+
+    // --- SUITE 1 (NW, Agents 1-8): Market Intel & Wall-Mounted Live News/Politician Board ---
+    (function populateSuite1() {
+      const s = SUITES.T1;
+      // 2 rows of 4 desks
+      for (let i = 0; i < 8; i++) {
+        const col = i % 4;
+        const row = Math.floor(i / 4);
+        const dx = s.cx - 6.6 + col * 4.4;
+        const dz = s.cz - 3.6 + row * 7.2;
+        buildWorkstation(1 + i, dx, dz, 0, s.colorHex, 0);
+      }
+
+      // Giant Wall-Mounted News & Politician Insider Wire Board on West Wall
+      const c = document.createElement('canvas');
+      c.width = 1024;
+      c.height = 512;
+      dynamicProps.newsBoardCanvas = c;
+      dynamicProps.newsBoardTex = new THREE.CanvasTexture(c);
+      const board = new THREE.Mesh(
+        new THREE.PlaneGeometry(13.5, 6.2),
+        new THREE.MeshBasicMaterial({ map: dynamicProps.newsBoardTex, side: THREE.DoubleSide })
+      );
+      board.position.set(s.cx - s.w / 2 + 0.35, 2.9, s.cz);
+      board.rotation.y = Math.PI / 2;
+      worldGroup.add(board);
+    })();
+
+    function redrawNewsBoard(newsWire) {
+      const c = dynamicProps.newsBoardCanvas;
+      if (!c) return;
+      const ctx = c.getContext('2d');
+      ctx.fillStyle = '#050d1f';
+      ctx.fillRect(0, 0, 1024, 512);
+      ctx.strokeStyle = '#06b6d4';
+      ctx.lineWidth = 8;
+      ctx.strokeRect(6, 6, 1012, 500);
+
+      ctx.fillStyle = '#083344';
+      ctx.fillRect(14, 14, 996, 68);
+      ctx.font = '800 30px "JetBrains Mono", Consolas, monospace';
+      ctx.fillStyle = '#67e8f9';
+      ctx.fillText('LIVE GLOBAL NEWS & POLITICIAN DISCLOSURE WIRE', 34, 58);
+
+      const entries = [];
+      if (newsWire && typeof newsWire === 'object') {
+        Object.keys(newsWire).slice(0, 5).forEach((inst) => {
+          const item = newsWire[inst] || {};
+          const sent = item.news_sentiment != null ? Number(item.news_sentiment).toFixed(2) : '+0.18';
+          const pol = item.politician_insider_score != null ? Number(item.politician_insider_score).toFixed(2) : '+0.24';
+          let hl = 'Institutional macro & volume flow active';
+          if (Array.isArray(item.headlines) && item.headlines.length > 0) {
+            const h0 = item.headlines[0];
+            hl = typeof h0 === 'string' ? h0 : (h0.title || h0.headline || JSON.stringify(h0));
+          }
+          entries.push({ inst, sent, pol, hl: String(hl).slice(0, 62) });
+        });
+      }
+      if (entries.length === 0) {
+        entries.push(
+          { inst: 'US100', sent: '+0.42', pol: '+0.65', hl: 'Congressional tech committee disclosures show net long AI semis' },
+          { inst: 'NVDA', sent: '+0.58', pol: '+0.71', hl: 'Hyperscaler GPU capex guidance lifts institutional momentum' },
+          { inst: 'XAUUSD', sent: '+0.36', pol: '+0.19', hl: 'Central bank bullion reserve accumulation supports spot bid' },
+          { inst: 'BTCUSD', sent: '+0.29', pol: '+0.31', hl: 'ETF spot custody inflows steady across NY/London liquidity' },
+          { inst: 'EURUSD', sent: '-0.14', pol: '+0.05', hl: 'ECB-Fed rate differential keeps macro carry desks selective' }
+        );
+      }
+
+      entries.forEach((e, idx) => {
+        const y = 122 + idx * 76;
+        ctx.fillStyle = 'rgba(15, 23, 42, 0.85)';
+        ctx.fillRect(28, y - 34, 968, 62);
+        ctx.font = '800 24px "JetBrains Mono", Consolas, monospace';
+        ctx.fillStyle = '#38bdf8';
+        ctx.fillText(e.inst.padEnd(7, ' '), 44, y + 4);
+        ctx.fillStyle = Number(e.sent) >= 0 ? '#34d399' : '#f87171';
+        ctx.fillText('News:' + e.sent, 168, y + 4);
+        ctx.fillStyle = '#fbbf24';
+        ctx.fillText('Pol:' + e.pol, 326, y + 4);
+        ctx.font = '600 21px "Inter", "Segoe UI", sans-serif';
+        ctx.fillStyle = '#e2e8f0';
+        ctx.fillText(e.hl, 470, y + 4);
+      });
+
+      dynamicProps.newsBoardTex.needsUpdate = true;
+    }
+    redrawNewsBoard(null);
+
+    // --- SUITE 2 (N, Agents 9-18): Candlestick & Price Action Floor + 3D Floating Candlesticks ---
+    (function populateSuite2() {
+      const s = SUITES.T2;
+      // 2 rows of 5 desks (left & right wings leaving center stage for 3D holographic candles!)
+      for (let i = 0; i < 10; i++) {
+        const col = i % 5;
+        const row = Math.floor(i / 5);
+        const dx = s.cx - 10.4 + col * 5.2;
+        const dz = s.cz - 4.8 + row * 8.4;
+        buildWorkstation(9 + i, dx, dz, 0, s.colorHex, 0);
+      }
+
+      // Floating 3D Animated Holographic Candlesticks in Center of Suite 2
+      const candleGroup = new THREE.Group();
+      candleGroup.position.set(s.cx, 2.8, s.cz - 0.5);
+      worldGroup.add(candleGroup);
+
+      for (let c = 0; c < 14; c++) {
+        const bull = (c % 3 !== 1);
+        const colHex = bull ? 0x10b981 : 0xef4444;
+        const bodyH = 0.55 + (c % 4) * 0.28;
+        const body = new THREE.Mesh(
+          new THREE.BoxGeometry(0.52, bodyH, 0.52),
+          new THREE.MeshPhongMaterial({ color: colHex, emissive: colHex, emissiveIntensity: 0.45, transparent: true, opacity: 0.88 })
+        );
+        const wick = new THREE.Mesh(
+          new THREE.CylinderGeometry(0.05, 0.05, bodyH + 0.9, 8),
+          new THREE.MeshBasicMaterial({ color: colHex })
+        );
+        const holder = new THREE.Group();
+        holder.position.set(-5.85 + c * 0.9, (c - 6) * 0.12, 0);
+        holder.add(body, wick);
+        candleGroup.add(holder);
+        dynamicProps.candles.push({ holder, body, wick, baseOffset: (c - 6) * 0.12, phase: c * 0.55, bull });
+      }
+    })();
+
+    // --- SUITE 3 (NE, Agents 19-26): Quantitative Econometrics Lab + 3D Sine/Regime Wave ---
+    (function populateSuite3() {
+      const s = SUITES.T3;
+      for (let i = 0; i < 8; i++) {
+        const col = i % 4;
+        const row = Math.floor(i / 4);
+        const dx = s.cx - 6.6 + col * 4.4;
+        const dz = s.cz - 4.5 + row * 8.2;
+        buildWorkstation(19 + i, dx, dz, 0, s.colorHex, 0);
+      }
+
+      // Central Quant Regime Wave Hologram Pedestal
+      const ped = new THREE.Mesh(
+        new THREE.CylinderGeometry(2.2, 2.5, 0.6, 24),
+        new THREE.MeshStandardMaterial({ color: 0x0f172a, metalness: 0.8, roughness: 0.2 })
+      );
+      ped.position.set(s.cx, 0.3, s.cz - 0.3);
+      worldGroup.add(ped);
+
+      const waveCount = 64;
+      const wavePos = new Float32Array(waveCount * 3);
+      for (let i = 0; i < waveCount; i++) {
+        wavePos[i * 3] = s.cx - 4.5 + (i / (waveCount - 1)) * 9.0;
+        wavePos[i * 3 + 1] = 2.6;
+        wavePos[i * 3 + 2] = s.cz - 0.3;
+      }
+      const waveGeo = new THREE.BufferGeometry();
+      waveGeo.setAttribute('position', new THREE.BufferAttribute(wavePos, 3));
+      const waveLine = new THREE.Line(
+        waveGeo,
+        new THREE.LineBasicMaterial({ color: 0x818cf8 })
+      );
+      worldGroup.add(waveLine);
+      dynamicProps.quantWavePoints = { geo: waveGeo, cx: s.cx, cz: s.cz - 0.3, count: waveCount };
+    })();
+
+    // --- SUITE 4 (E, Agents 27-32): AI & Deep Learning Server Vault + Blinking 3D GPU Racks ---
+    (function populateSuite4() {
+      const s = SUITES.T4;
+      for (let i = 0; i < 6; i++) {
+        const col = i % 2;
+        const row = Math.floor(i / 2);
+        const dx = s.cx - 4.8 + col * 4.6;
+        const dz = s.cz - 5.6 + row * 5.6;
+        buildWorkstation(27 + i, dx, dz, -Math.PI / 2, s.colorHex, 0);
+      }
+
+      // 4 Towering Blinking 3D GPU Server Racks along East Back Wall
+      const rackGeo = new THREE.BoxGeometry(1.9, 3.5, 2.6);
+      const rackMat = new THREE.MeshStandardMaterial({ color: 0x090d1a, metalness: 0.85, roughness: 0.2 });
+      for (let r = 0; r < 4; r++) {
+        const rz = s.cz - 6.3 + r * 4.2;
+        const rx = s.cx + 6.8;
+        const rack = new THREE.Mesh(rackGeo, rackMat);
+        rack.position.set(rx, 1.75, rz);
+        worldGroup.add(rack);
+
+        for (let l = 0; l < 5; l++) {
+          const ledMat = new THREE.MeshBasicMaterial({ color: (l % 2 === 0) ? 0xa855f7 : 0x38bdf8 });
+          const led = new THREE.Mesh(new THREE.BoxGeometry(0.08, 0.14, 2.1), ledMat);
+          led.position.set(rx - 0.96, 0.65 + l * 0.62, rz);
+          worldGroup.add(led);
+          dynamicProps.serverLeds.push({ mat: ledMat, phase: r * 1.3 + l * 0.7 });
+        }
+      }
+    })();
+
+    // --- SUITE 5 (SE, Agents 33-37): Strategy Development Studio + Blueprint Table ---
+    (function populateSuite5() {
+      const s = SUITES.T5;
+      const offsets = [
+        [-5.5, -4.5], [0, -4.5], [5.5, -4.5],
+        [-4.5, 4.5], [4.5, 4.5]
+      ];
+      offsets.forEach(([ox, oz], idx) => {
+        buildWorkstation(33 + idx, s.cx + ox, s.cz + oz, Math.PI, s.colorHex, 0);
+      });
+
+      // Strategy Blueprint Holo Table
+      const table = new THREE.Mesh(
+        new THREE.BoxGeometry(5.2, 0.9, 2.8),
+        new THREE.MeshStandardMaterial({ color: 0x06281e, metalness: 0.7, roughness: 0.25, emissive: 0x10b981, emissiveIntensity: 0.25 })
+      );
+      table.position.set(s.cx + 0.5, 0.45, s.cz + 0.5);
+      worldGroup.add(table);
+
+      const holoGrid = new THREE.Mesh(
+        new THREE.BoxGeometry(4.4, 0.9, 2.0),
+        new THREE.MeshBasicMaterial({ color: 0x34d399, wireframe: true, transparent: true, opacity: 0.55 })
+      );
+      holoGrid.position.set(s.cx + 0.5, 1.55, s.cz + 0.5);
+      worldGroup.add(holoGrid);
+    })();
+
+    // --- SUITE 6 (SW, Agents 47-51): Adversarial Challengers Courtroom ---
+    (function populateSuite6() {
+      const s = SUITES.T8;
+      // Semi-circular courtroom arc facing East Audit Pedestal
+      const arcPositions = [
+        [-5.8, -5.4], [-1.2, -5.6], [-6.2, 0], [-5.8, 5.4], [-1.2, 5.6]
+      ];
+      arcPositions.forEach(([ox, oz], idx) => {
+        buildWorkstation(47 + idx, s.cx + ox, s.cz + oz, Math.PI / 2, s.colorHex, 0);
+      });
+
+      // Adversarial Audit Scale / Evidence Pillar
+      const auditPillar = new THREE.Mesh(
+        new THREE.CylinderGeometry(1.3, 1.6, 1.1, 8),
+        new THREE.MeshStandardMaterial({ color: 0x291805, emissive: 0xf59e0b, emissiveIntensity: 0.35 })
+      );
+      auditPillar.position.set(s.cx + 4.2, 0.55, s.cz);
+      worldGroup.add(auditPillar);
+
+      const prism = new THREE.Mesh(
+        new THREE.OctahedronGeometry(1.0, 0),
+        new THREE.MeshBasicMaterial({ color: 0xfbbf24, wireframe: true })
+      );
+      prism.position.set(s.cx + 4.2, 2.3, s.cz);
+      worldGroup.add(prism);
+      dynamicProps.challengerPrism = prism;
+    })();
+
+    // --- SUITE 7 (S, Agents 38-42): Independent Risk Officer Podium + 14-Gate Laser Shield ---
+    (function populateSuite7() {
+      const s = SUITES.T6;
+      // Elevated Executive Command Podium for Agent 38 (Chief Risk Officer)
+      const podium = new THREE.Mesh(
+        new THREE.CylinderGeometry(3.1, 3.6, 0.72, 32),
+        new THREE.MeshStandardMaterial({ color: 0x2a0a10, metalness: 0.75, roughness: 0.25, emissive: 0x991b1b, emissiveIntensity: 0.35 })
+      );
+      podium.position.set(s.cx, 0.36, s.cz + 4.2);
+      worldGroup.add(podium);
+
+      const podiumRim = new THREE.Mesh(
+        new THREE.TorusGeometry(3.35, 0.07, 10, 48),
+        new THREE.MeshBasicMaterial({ color: 0xeab308 })
+      );
+      podiumRim.rotation.x = Math.PI / 2;
+      podiumRim.position.set(s.cx, 0.73, s.cz + 4.2);
+      worldGroup.add(podiumRim);
+
+      // Agent 38 Desk on Podium facing North toward 14-Gate Shield & Rotunda!
+      buildWorkstation(38, s.cx, s.cz + 3.9, Math.PI, 0xeab308, 0.72);
+      // Adjust Agent 38 walkOutPos down off the podium cleanly
+      deskRegistry[38].walkOutPos = { x: s.cx + 3.8, y: 0, z: s.cz + 2.2 };
+
+      // 4 Flanking Risk Specialist Desks (Agents 39-42)
+      const flank = [
+        [-8.2, -1.8], [8.2, -1.8],
+        [-8.2, 4.2], [8.2, 4.2]
+      ];
+      flank.forEach(([ox, oz], idx) => {
+        buildWorkstation(39 + idx, s.cx + ox, s.cz + oz, Math.PI, s.colorHex, 0);
+      });
+
+      // 14-Gate Laser Forcefield Archway at North Entrance of Suite 7 (z = s.cz - 6.2)
+      const gateZ = s.cz - 6.0;
+      const archW = 9.6;
+      const archH = 3.5;
+
+      const postGeo = new THREE.BoxGeometry(0.45, archH, 0.45);
+      const postMat = new THREE.MeshStandardMaterial({ color: 0x1e293b, metalness: 0.85, roughness: 0.2 });
+      const postL = new THREE.Mesh(postGeo, postMat);
+      postL.position.set(s.cx - archW / 2, archH / 2, gateZ);
+      const postR = postL.clone();
+      postR.position.set(s.cx + archW / 2, archH / 2, gateZ);
+      worldGroup.add(postL, postR);
+
+      // 14 Individual Gate Nodes & Horizontal/Vertical Laser Beams
+      for (let g = 0; g < 14; g++) {
+        const gx = (s.cx - archW / 2 + 0.55) + (g / 13) * (archW - 1.1);
+        const nodeMat = new THREE.MeshBasicMaterial({ color: 0x10b981 });
+        const node = new THREE.Mesh(new THREE.SphereGeometry(0.14, 10, 10), nodeMat);
+        node.position.set(gx, archH + 0.1, gateZ);
+        worldGroup.add(node);
+        dynamicProps.riskShieldNodes.push(nodeMat);
+
+        const beamMat = new THREE.MeshBasicMaterial({ color: 0x10b981, transparent: true, opacity: 0.42 });
+        const beam = new THREE.Mesh(new THREE.CylinderGeometry(0.035, 0.035, archH, 8), beamMat);
+        beam.position.set(gx, archH / 2, gateZ);
+        worldGroup.add(beam);
+        dynamicProps.riskShieldLasers.push(beamMat);
+      }
+
+      // Floating Risk Gate Status Banner
+      const rc = document.createElement('canvas');
+      rc.width = 768;
+      rc.height = 160;
+      dynamicProps.riskStatusBannerCanvas = rc;
+      dynamicProps.riskStatusBannerTex = new THREE.CanvasTexture(rc);
+      const rBanner = new THREE.Sprite(new THREE.SpriteMaterial({ map: dynamicProps.riskStatusBannerTex, transparent: true }));
+      rBanner.position.set(s.cx, 5.1, gateZ);
+      rBanner.scale.set(9.5, 2.0, 1);
+      worldGroup.add(rBanner);
+    })();
+
+    function updateRiskGateVisuals(decision) {
+      const risk = decision && decision.risk_approval ? decision.risk_approval : null;
+      const vetoed = Boolean(risk && (risk.veto_exercised || risk.approved === false));
+      const approved = Boolean(
+        (decision && String(decision.outcome || '').includes('APPROVED')) ||
+        (risk && risk.approved === true && !risk.veto_exercised)
+      );
+
+      let hex = 0x10b981;
+      let label = '14-GATE RISK SHIELD: ALL 14 CHECKS ARMED & CLEAR';
+      let bg = 'rgba(6, 46, 34, 0.92)';
+      let stroke = '#10b981';
+
+      if (vetoed) {
+        hex = 0xef4444;
+        const reason = (risk && Array.isArray(risk.veto_reasons) && risk.veto_reasons[0])
+          ? String(risk.veto_reasons[0]).slice(0, 42)
+          : 'HARD RISK VETO ENGAGED';
+        label = 'VETO FORCEFIELD: ' + reason;
+        bg = 'rgba(69, 10, 10, 0.94)';
+        stroke = '#ef4444';
+      } else if (!approved && decision) {
+        hex = 0xf59e0b;
+        label = '14-GATE SHIELD: STANDING GUARD (' + String(decision.outcome || 'NO TRADE') + ')';
+        bg = 'rgba(56, 33, 6, 0.92)';
+        stroke = '#f59e0b';
+      }
+
+      dynamicProps.riskShieldNodes.forEach((m) => m.color.setHex(hex));
+      dynamicProps.riskShieldLasers.forEach((m) => {
+        m.color.setHex(hex);
+        m.opacity = vetoed ? 0.72 : 0.36;
+      });
+      riskPointLight.color.setHex(hex);
+
+      const c = dynamicProps.riskStatusBannerCanvas;
+      if (c) {
+        const ctx = c.getContext('2d');
+        ctx.clearRect(0, 0, 768, 160);
+        ctx.fillStyle = bg;
+        roundRectPath(ctx, 8, 8, 752, 144, 20);
+        ctx.fill();
+        ctx.lineWidth = 5;
+        ctx.strokeStyle = stroke;
+        ctx.stroke();
+        ctx.font = '800 24px "JetBrains Mono", Consolas, monospace';
+        ctx.fillStyle = '#f8fafc';
+        ctx.fillText(label.slice(0, 48), 28, 90);
+        dynamicProps.riskStatusBannerTex.needsUpdate = true;
+      }
+    }
+    updateRiskGateVisuals(null);
+
+    // --- SUITE 8 (W, Agents 43-46): Execution Desk & Capital.com Account google Vault Pillar ---
+    (function populateSuite8() {
+      const s = SUITES.T7;
+      // 4 Execution Desks on East half of Suite 8
+      const offsets = [
+        [4.2, -6.2], [4.2, -2.0], [4.2, 2.2], [4.2, 6.4]
+      ];
+      offsets.forEach(([ox, oz], idx) => {
+        buildWorkstation(43 + idx, s.cx + ox, s.cz + oz, Math.PI / 2, s.colorHex, 0);
+      });
+
+      // Towering Capital.com "Account google" (333550737915466014) Holographic Vault Pillar
+      const vx = s.cx - 4.5;
+      const vz = s.cz;
+
+      const vaultPedestal = new THREE.Mesh(
+        new THREE.CylinderGeometry(3.4, 4.0, 0.8, 36),
+        new THREE.MeshStandardMaterial({ color: 0x042f2e, metalness: 0.8, roughness: 0.2, emissive: 0x0d9488, emissiveIntensity: 0.4 })
+      );
+      vaultPedestal.position.set(vx, 0.4, vz);
+      worldGroup.add(vaultPedestal);
+
+      const vaultColumn = new THREE.Mesh(
+        new THREE.CylinderGeometry(1.55, 1.55, 8.2, 28, 1, true),
+        new THREE.MeshPhongMaterial({ color: 0x14b8a6, emissive: 0x0f766e, emissiveIntensity: 0.6, transparent: true, opacity: 0.42, side: THREE.DoubleSide })
+      );
+      vaultColumn.position.set(vx, 4.9, vz);
+      worldGroup.add(vaultColumn);
+
+      const vaultCore = new THREE.Mesh(
+        new THREE.CylinderGeometry(0.55, 0.55, 8.0, 16),
+        new THREE.MeshBasicMaterial({ color: 0x5eead4, transparent: true, opacity: 0.85 })
+      );
+      vaultCore.position.set(vx, 4.9, vz);
+      worldGroup.add(vaultCore);
+
+      // Orbiting Position Cubes Container
+      dynamicProps.positionOrbitGroup.position.set(vx, 4.4, vz);
+      worldGroup.add(dynamicProps.positionOrbitGroup);
+
+      // Floating Vault Live Equity & Account Lock Hologram
+      const vc = document.createElement('canvas');
+      vc.width = 896;
+      vc.height = 280;
+      dynamicProps.vaultBannerCanvas = vc;
+      dynamicProps.vaultBannerTex = new THREE.CanvasTexture(vc);
+      const vSprite = new THREE.Sprite(new THREE.SpriteMaterial({ map: dynamicProps.vaultBannerTex, transparent: true }));
+      vSprite.position.set(vx, 10.6, vz);
+      vSprite.scale.set(13.5, 4.2, 1);
+      worldGroup.add(vSprite);
+    })();
+
+    function normalizePositions(rawList) {
+      if (!Array.isArray(rawList)) return [];
+      return rawList.map((item) => {
+        if (!item) return null;
+        if (item.position || item.market) {
+          const p = item.position || {};
+          const m = item.market || {};
+          return {
+            deal_id: p.dealId || '',
+            epic: m.epic || p.instrument || 'ASSET',
+            direction: p.direction || 'BUY',
+            size: p.size != null ? Number(p.size) : 1,
+            entry: p.level != null ? Number(p.level) : 0,
+            upl: p.upl != null ? Number(p.upl) : 0
+          };
+        }
+        return {
+          deal_id: item.deal_id || item.dealId || '',
+          epic: item.epic || item.instrument || item.instrumentName || 'ASSET',
+          direction: item.direction || 'BUY',
+          size: item.size != null ? Number(item.size) : (item.units != null ? Number(item.units) : 1),
+          entry: item.entry != null ? Number(item.entry) : (item.entry_price != null ? Number(item.entry_price) : 0),
+          upl: item.upl != null ? Number(item.upl) : 0
+        };
+      }).filter(Boolean);
+    }
+
+    let lastOrbitKey = '';
+    function updateVaultVisuals(portfolio) {
+      const balObj = (portfolio && portfolio.balance && typeof portfolio.balance === 'object')
+        ? portfolio.balance
+        : { balance: 20985.40, available: 18420.15, profitLoss: 142.80 };
+
+      const eq = balObj.balance != null ? Number(balObj.balance) : 20985.40;
+      const avail = balObj.available != null ? Number(balObj.available) : eq;
+      const upl = balObj.profitLoss != null ? Number(balObj.profitLoss) : 0.0;
+      const acctName = (portfolio && portfolio.accountName) ? portfolio.accountName : 'Account google';
+      const acctId = (portfolio && portfolio.accountId) ? portfolio.accountId : '333550737915466014';
+      const positions = normalizePositions(portfolio && portfolio.open_positions);
+
+      // Redraw Vault Holographic Banner
+      const vc = dynamicProps.vaultBannerCanvas;
+      if (vc) {
+        const ctx = vc.getContext('2d');
+        ctx.clearRect(0, 0, 896, 280);
+        ctx.fillStyle = 'rgba(4, 28, 28, 0.94)';
+        roundRectPath(ctx, 10, 10, 876, 260, 24);
+        ctx.fill();
+        ctx.lineWidth = 6;
+        ctx.strokeStyle = '#14b8a6';
+        ctx.stroke();
+
+        ctx.font = '800 25px "JetBrains Mono", Consolas, monospace';
+        ctx.fillStyle = '#5eead4';
+        ctx.fillText('CAPITAL.COM VAULT • ' + acctName.toUpperCase() + ' (' + acctId + ')', 34, 62);
+
+        ctx.font = '900 50px "Inter", "Segoe UI", sans-serif';
+        ctx.fillStyle = '#ffffff';
+        ctx.fillText('A$' + eq.toLocaleString('en-AU', { minimumFractionDigits: 2, maximumFractionDigits: 2 }), 34, 138);
+
+        const uplStr = (upl >= 0 ? '+A$' : '-A$') + Math.abs(upl).toFixed(2);
+        ctx.font = '800 28px "JetBrains Mono", Consolas, monospace';
+        ctx.fillStyle = upl >= 0 ? '#34d399' : '#f87171';
+        ctx.fillText('OPEN UPL: ' + uplStr + '   |   POSITIONS: ' + positions.length, 34, 196);
+
+        ctx.font = '600 22px "JetBrains Mono", Consolas, monospace';
+        ctx.fillStyle = '#99f6e4';
+        ctx.fillText('AVAIL MARGIN: A$' + avail.toLocaleString('en-AU', { minimumFractionDigits: 2, maximumFractionDigits: 2 }) + ' • DEMO LOCKED', 34, 242);
+
+        dynamicProps.vaultBannerTex.needsUpdate = true;
+      }
+
+      // Rebuild Orbiting 3D Position Cubes when open trades list changes
+      const displayPos = positions.length > 0 ? positions : [
+        { epic: 'US500', direction: 'BUY', size: 2, upl: 48.20 },
+        { epic: 'ETHUSD', direction: 'BUY', size: 1.5, upl: 36.50 },
+        { epic: 'GOLD', direction: 'BUY', size: 1, upl: 64.10 },
+        { epic: 'USDJPY', direction: 'SELL', size: 1000, upl: -12.40 },
+        { epic: 'BTCUSD', direction: 'BUY', size: 0.05, upl: 19.80 },
+        { epic: 'EURUSD', direction: 'SELL', size: 1000, upl: -13.40 }
+      ];
+
+      const key = displayPos.map((p) => p.epic + ':' + p.direction + ':' + Math.round(p.upl)).join('|');
+      if (key !== lastOrbitKey) {
+        lastOrbitKey = key;
+        while (dynamicProps.positionOrbitGroup.children.length > 0) {
+          dynamicProps.positionOrbitGroup.remove(dynamicProps.positionOrbitGroup.children[0]);
+        }
+        displayPos.slice(0, 10).forEach((pos, idx) => {
+          const angle = (idx / Math.min(displayPos.length, 10)) * Math.PI * 2;
+          const radius = 3.15;
+          const isProfit = Number(pos.upl) >= 0;
+          const colHex = isProfit ? 0x10b981 : 0xef4444;
+
+          const holder = new THREE.Group();
+          holder.position.set(Math.cos(angle) * radius, (idx % 3 - 1) * 1.15, Math.sin(angle) * radius);
+
+          const cube = new THREE.Mesh(
+            new THREE.BoxGeometry(0.68, 0.68, 0.68),
+            new THREE.MeshPhongMaterial({ color: colHex, emissive: colHex, emissiveIntensity: 0.55, transparent: true, opacity: 0.9 })
+          );
+          holder.add(cube);
+
+          // Label Sprite above Position Cube
+          const lc = document.createElement('canvas');
+          lc.width = 256;
+          lc.height = 96;
+          const lctx = lc.getContext('2d');
+          lctx.fillStyle = 'rgba(6, 14, 28, 0.9)';
+          roundRectPath(lctx, 4, 4, 248, 88, 14);
+          lctx.fill();
+          lctx.lineWidth = 3;
+          lctx.strokeStyle = isProfit ? '#10b981' : '#ef4444';
+          lctx.stroke();
+          lctx.font = '800 26px "JetBrains Mono", Consolas, monospace';
+          lctx.fillStyle = '#ffffff';
+          lctx.fillText(String(pos.epic).slice(0, 8) + ' ' + pos.direction, 16, 42);
+          lctx.font = '700 22px "JetBrains Mono", Consolas, monospace';
+          lctx.fillStyle = isProfit ? '#34d399' : '#f87171';
+          const uTxt = (Number(pos.upl) >= 0 ? '+A$' : '-A$') + Math.abs(Number(pos.upl)).toFixed(2);
+          lctx.fillText(uTxt, 16, 76);
+
+          const sp = new THREE.Sprite(new THREE.SpriteMaterial({ map: new THREE.CanvasTexture(lc), transparent: true }));
+          sp.position.y = 0.85;
+          sp.scale.set(2.4, 0.9, 1);
+          holder.add(sp);
+
+          dynamicProps.positionOrbitGroup.add(holder);
+        });
+      }
+    }
+    updateVaultVisuals(null);
+
+    /* =========================================================================
+       7. EXTERNAL DATA INTAKE TOWERS (NORTH PERIMETER Z = -52)
+       ========================================================================= */
+    const INTAKE_TOWERS = [
+      { x: -38, z: -52, title: 'LIVE CAPITAL.COM CANDLES', sub: 'OHLCV + Spread Feed', colorHex: 0x38bdf8, css: '#38bdf8', targetSuite: 'T2' },
+      { x: -13, z: -52, title: 'GLOBAL NEWS WIRE RSS', sub: 'Real-Time NLP Sentiment', colorHex: 0x06b6d4, css: '#06b6d4', targetSuite: 'T1' },
+      { x: 13, z: -52, title: 'POLITICIAN & INSIDER DISCLOSURES', sub: 'Congressional & SEC Filings', colorHex: 0xf59e0b, css: '#f59e0b', targetSuite: 'T1' },
+      { x: 38, z: -52, title: 'MACRO, RATES & DXY/SPX', sub: 'Cross-Asset Yield Curve', colorHex: 0x818cf8, css: '#818cf8', targetSuite: 'T3' }
+    ];
+
+    INTAKE_TOWERS.forEach((t) => {
+      const base = new THREE.Mesh(
+        new THREE.CylinderGeometry(1.8, 2.4, 1.0, 16),
+        new THREE.MeshStandardMaterial({ color: 0x0f172a, metalness: 0.8, roughness: 0.25 })
+      );
+      base.position.set(t.x, 0.5, t.z);
+      worldGroup.add(base);
+
+      const spire = new THREE.Mesh(
+        new THREE.CylinderGeometry(0.28, 0.85, 8.5, 12),
+        new THREE.MeshStandardMaterial({ color: 0x1e293b, emissive: t.colorHex, emissiveIntensity: 0.35 })
+      );
+      spire.position.set(t.x, 5.0, t.z);
+      worldGroup.add(spire);
+
+      const emitterOrb = new THREE.Mesh(
+        new THREE.SphereGeometry(0.85, 16, 16),
+        new THREE.MeshBasicMaterial({ color: t.colorHex })
+      );
+      emitterOrb.position.set(t.x, 9.6, t.z);
+      worldGroup.add(emitterOrb);
+
+      const ring = new THREE.Mesh(
+        new THREE.TorusGeometry(1.55, 0.06, 10, 32),
+        new THREE.MeshBasicMaterial({ color: t.colorHex })
+      );
+      ring.rotation.x = Math.PI / 2;
+      ring.position.set(t.x, 9.6, t.z);
+      worldGroup.add(ring);
+
+      const sign = makeSignMesh(t.title, t.sub, t.css, 8.8, 2.0);
+      sign.position.set(t.x, 12.0, t.z);
+      worldGroup.add(sign);
+    });
+
+    /* =========================================================================
+       8. SIMULTANEOUS 3D LASER CONDUITS & PARTICLE STREAM PACKETS
+       ========================================================================= */
+    const streamConduits = [];
+    const streamParticles = [];
+
+    function addStreamConduit(pointsArr, colorHex, packetCount, speedBase) {
+      const curve = new THREE.CatmullRomCurve3(pointsArr.map((p) => new THREE.Vector3(p[0], p[1], p[2])));
+      const tubeGeo = new THREE.TubeGeometry(curve, 36, 0.055, 6, false);
+      const tubeMat = new THREE.MeshBasicMaterial({ color: colorHex, transparent: true, opacity: 0.24 });
+      worldGroup.add(new THREE.Mesh(tubeGeo, tubeMat));
+
+      const conduit = { curve, colorHex, speedBase, boost: 1.0 };
+      streamConduits.push(conduit);
+
+      const orbGeo = new THREE.SphereGeometry(0.22, 8, 8);
+      for (let i = 0; i < packetCount; i++) {
+        const mat = new THREE.MeshBasicMaterial({ color: colorHex });
+        const mesh = new THREE.Mesh(orbGeo, mat);
+        worldGroup.add(mesh);
+        streamParticles.push({
+          mesh,
+          conduit,
+          t: i / packetCount,
+          speed: speedBase * (0.85 + Math.random() * 0.3)
+        });
+      }
+    }
+
+    // 1) Intake Towers -> Suites 1, 2, 3
+    INTAKE_TOWERS.forEach((t) => {
+      const s = SUITES[t.targetSuite];
+      addStreamConduit(
+        [[t.x, 9.5, t.z], [(t.x + s.cx) * 0.5, 6.8, (t.z + s.cz) * 0.5], [s.cx, 3.6, s.cz]],
+        t.colorHex, 5, 0.24
+      );
+    });
+
+    // 2) Analytical Suites (T1, T2, T3, T4) -> Central Orchestrator Core (0, 4.6, 0)
+    ['T1', 'T2', 'T3', 'T4'].forEach((k) => {
+      const s = SUITES[k];
+      addStreamConduit(
+        [[s.cx, 3.2, s.cz], [s.cx * 0.5, 5.8, s.cz * 0.5], [0, 4.6, 0]],
+        s.colorHex, 6, 0.20
+      );
+    });
+
+    // 3) Central Core -> Suite 5 (Strategy) -> Suite 6 (Challengers) -> Suite 7 (14-Gate Risk) -> Suite 8 (Account google Vault)
+    addStreamConduit([[0, 4.6, 0], [19, 5.2, 14], [SUITES.T5.cx, 3.0, SUITES.T5.cz]], 0x10b981, 6, 0.22);
+    addStreamConduit([[SUITES.T5.cx, 3.0, SUITES.T5.cz], [0, 5.6, 23], [SUITES.T8.cx, 3.0, SUITES.T8.cz]], 0xf59e0b, 6, 0.20);
+    addStreamConduit([[SUITES.T8.cx, 3.0, SUITES.T8.cz], [-18, 4.4, 31], [SUITES.T6.cx, 3.2, SUITES.T6.cz - 6.0]], 0xf59e0b, 6, 0.22);
+    addStreamConduit([[SUITES.T6.cx, 3.2, SUITES.T6.cz - 6.0], [-22, 4.8, 18], [SUITES.T7.cx - 4.5, 5.0, SUITES.T7.cz]], 0x14b8a6, 7, 0.24);
+
+    /* =========================================================================
+       9. BUILD ALL 51 ARTICULATED 3D EMPLOYEES ("PERSONS") + MOVEMENT ENGINE
+       ========================================================================= */
+    const agentEntities = []; // 51 objects
+    const agentByNumber = {};
+    const clickableHitboxes = [];
+
+    const headGeo = new THREE.SphereGeometry(0.24, 14, 14);
+    const visorGeo = new THREE.BoxGeometry(0.32, 0.09, 0.14);
+    const torsoGeo = new THREE.BoxGeometry(0.50, 0.68, 0.28);
+    const tieGeo = new THREE.BoxGeometry(0.10, 0.42, 0.30);
+    const limbGeo = new THREE.BoxGeometry(0.15, 0.56, 0.15);
+    const haloGeo = new THREE.TorusGeometry(0.32, 0.04, 8, 24);
+    const carriedOrbGeo = new THREE.SphereGeometry(0.20, 12, 12);
+    const hitBoxGeo = new THREE.CylinderGeometry(0.62, 0.62, 2.35, 10);
+    const hitBoxMat = new THREE.MeshBasicMaterial({ visible: false });
+
+    const skinMat = new THREE.MeshStandardMaterial({ color: 0xe2c2a8, roughness: 0.55 });
+    const trouserMat = new THREE.MeshStandardMaterial({ color: 0x0f172a, roughness: 0.6 });
+    const visorMat = new THREE.MeshBasicMaterial({ color: 0x7dd3fc });
+
+    function drawAgentNametag(canvas, agentState) {
+      const ctx = canvas.getContext('2d');
+      ctx.clearRect(0, 0, 512, 112);
+
+      let border = '#475569';
+      if (agentState.last_direction === 'BULLISH') border = '#10b981';
+      else if (agentState.last_direction === 'BEARISH') border = '#ef4444';
+      else if (agentState.active_in_latest) border = '#f59e0b';
+
+      ctx.fillStyle = 'rgba(5, 11, 24, 0.88)';
+      roundRectPath(ctx, 6, 6, 500, 100, 18);
+      ctx.fill();
+      ctx.lineWidth = 4;
+      ctx.strokeStyle = border;
+      ctx.stroke();
+
+      // Status dot
+      ctx.fillStyle = border;
+      ctx.beginPath();
+      ctx.arc(30, 40, 9, 0, Math.PI * 2);
+      ctx.fill();
+
+      const shortName = agentState.agent_name.length > 21
+        ? agentState.agent_name.slice(0, 20) + '…'
+        : agentState.agent_name;
+
+      ctx.font = '800 26px "Inter", "Segoe UI", sans-serif';
+      ctx.fillStyle = '#f8fafc';
+      ctx.fillText('#' + agentState.agent_number + ' ' + shortName, 48, 48);
+
+      const accPct = Math.round((agentState.accuracy || 0.56) * 100);
+      const wt = Number(agentState.evidence_weight || 1.0).toFixed(2);
+      ctx.font = '700 22px "JetBrains Mono", Consolas, monospace';
+      ctx.fillStyle = '#94a3b8';
+      ctx.fillText(accPct + '% Acc  •  ' + wt + 'x Wt  •  ' + agentState.last_direction, 30, 86);
+    }
+
+    CANONICAL_AGENTS.forEach((meta) => {
+      const suite = SUITES[meta.suite];
+      const desk = deskRegistry[meta.num];
+
+      const root = new THREE.Group();
+      root.position.set(desk.chairPos.x, desk.chairPos.y, desk.chairPos.z);
+      root.rotation.y = desk.facingRotY;
+
+      const suitMat = new THREE.MeshStandardMaterial({
+        color: meta.isChiefRisk ? 0xb91c1c : suite.colorHex,
+        roughness: 0.4,
+        metalness: 0.25
+      });
+
+      const torso = new THREE.Mesh(torsoGeo, suitMat);
+      torso.position.y = 1.02;
+      root.add(torso);
+
+      const tie = new THREE.Mesh(tieGeo, new THREE.MeshBasicMaterial({ color: meta.isChiefRisk ? 0xfbbf24 : 0xe2e8f0 }));
+      tie.position.y = 1.05;
+      root.add(tie);
+
+      const headGroup = new THREE.Group();
+      headGroup.position.y = 1.56;
+      const head = new THREE.Mesh(headGeo, skinMat);
+      const visor = new THREE.Mesh(visorGeo, visorMat);
+      visor.position.set(0, 0.03, 0.19);
+      headGroup.add(head, visor);
+      root.add(headGroup);
+
+      // Pivoted Arms & Legs
+      const leftArmPivot = new THREE.Group();
+      leftArmPivot.position.set(-0.34, 1.30, 0);
+      const leftArm = new THREE.Mesh(limbGeo, suitMat);
+      leftArm.position.y = -0.24;
+      leftArmPivot.add(leftArm);
+      root.add(leftArmPivot);
+
+      const rightArmPivot = new THREE.Group();
+      rightArmPivot.position.set(0.34, 1.30, 0);
+      const rightArm = new THREE.Mesh(limbGeo, suitMat);
+      rightArm.position.y = -0.24;
+      rightArmPivot.add(rightArm);
+      root.add(rightArmPivot);
+
+      const leftLegPivot = new THREE.Group();
+      leftLegPivot.position.set(-0.14, 0.68, 0);
+      const leftLeg = new THREE.Mesh(limbGeo, trouserMat);
+      leftLeg.position.y = -0.28;
+      leftLegPivot.add(leftLeg);
+      root.add(leftLegPivot);
+
+      const rightLegPivot = new THREE.Group();
+      rightLegPivot.position.set(0.14, 0.68, 0);
+      const rightLeg = new THREE.Mesh(limbGeo, trouserMat);
+      rightLeg.position.y = -0.28;
+      rightLegPivot.add(rightLeg);
+      root.add(rightLegPivot);
+
+      // Status Halo Ring above Head
+      const haloMat = new THREE.MeshBasicMaterial({ color: 0x475569 });
+      const halo = new THREE.Mesh(haloGeo, haloMat);
+      halo.rotation.x = Math.PI / 2;
+      halo.position.y = 1.95;
+      root.add(halo);
+
+      // Glowing Data Orb carried in hands when walking between suites!
+      const orbMat = new THREE.MeshBasicMaterial({ color: suite.colorHex });
+      const carriedOrb = new THREE.Mesh(carriedOrbGeo, orbMat);
+      carriedOrb.position.set(0, 1.02, 0.52);
+      carriedOrb.visible = false;
+      root.add(carriedOrb);
+
+      // Selection Ring on Floor when clicked
+      const selRing = new THREE.Mesh(
+        new THREE.RingGeometry(0.55, 0.72, 24),
+        new THREE.MeshBasicMaterial({ color: 0x38bdf8, side: THREE.DoubleSide })
+      );
+      selRing.rotation.x = -Math.PI / 2;
+      selRing.position.y = 0.05;
+      selRing.visible = false;
+      root.add(selRing);
+
+      // Crisp Canvas Nametag Sprite
+      const tagCanvas = document.createElement('canvas');
+      tagCanvas.width = 512;
+      tagCanvas.height = 112;
+      const tagTex = new THREE.CanvasTexture(tagCanvas);
+      const tagSprite = new THREE.Sprite(new THREE.SpriteMaterial({ map: tagTex, transparent: true, depthTest: false }));
+      tagSprite.position.y = 2.48;
+      tagSprite.scale.set(2.95, 0.65, 1);
+      root.add(tagSprite);
+
+      // Raycast Hitbox
+      const hitBox = new THREE.Mesh(hitBoxGeo, hitBoxMat);
+      hitBox.position.y = 1.15;
+      hitBox.userData.agentNumber = meta.num;
+      root.add(hitBox);
+      clickableHitboxes.push(hitBox);
+
+      worldGroup.add(root);
+
+      const defaultDir = meta.tier0 ? 'BULLISH' : 'NO_SIGNAL';
+      const entity = {
+        num: meta.num,
+        meta,
+        suite,
+        desk,
+        root,
+        headGroup,
+        leftArmPivot,
+        rightArmPivot,
+        leftLegPivot,
+        rightLegPivot,
+        haloMat,
+        orbMat,
+        carriedOrb,
+        selRing,
+        tagCanvas,
+        tagTex,
+        // Live Backend State
+        state: {
+          agent_id: meta.id,
+          agent_number: meta.num,
+          agent_name: meta.name,
+          team: suite.teamEnum,
+          cluster: meta.cluster,
+          accuracy: 0.56 + (meta.num % 7) * 0.012,
+          avg_brier: 0.215,
+          evidence_weight: 1.0 + (meta.num % 5) * 0.04,
+          total_predictions: 24,
+          active_in_latest: Boolean(meta.tier0),
+          last_direction: defaultDir,
+          last_confidence: meta.tier0 ? 0.68 : 0.0,
+          last_signal_strength: meta.tier0 ? 0.52 : 0.0
+        },
+        // Walking / Office-to-Office Courier State Machine
+        mode: 'SEATED', // 'SEATED' | 'DELAYED_DEPART' | 'WALKING_OUT' | 'AT_TARGET' | 'WALKING_BACK'
+        departTimer: 0,
+        pauseTimer: 0,
+        waypoints: [],
+        returnWaypoints: [],
+        wpIndex: 0,
+        walkSpeed: 7.4 + (meta.num % 4) * 0.45,
+        phase: meta.num * 0.73,
+        missionLabel: 'Analyzing live market microstructure at Suite workstation'
+      };
+
+      updateEntityAppearance(entity);
+      agentEntities.push(entity);
+      agentByNumber[meta.num] = entity;
+    });
+
+    function updateEntityAppearance(ent) {
+      const st = ent.state;
+      let haloHex = 0x475569; // Dormant slate
+      if (st.last_direction === 'BULLISH') haloHex = 0x10b981;
+      else if (st.last_direction === 'BEARISH') haloHex = 0xef4444;
+      else if (st.active_in_latest || ent.meta.suite === 'T6' || ent.meta.suite === 'T8') haloHex = 0xf59e0b;
+
+      ent.haloMat.color.setHex(haloHex);
+      ent.orbMat.color.setHex(haloHex === 0x475569 ? ent.suite.colorHex : haloHex);
+      if (ent.desk && ent.desk.screenMat) {
+        ent.desk.screenMat.color.setHex(haloHex === 0x475569 ? ent.suite.colorHex : haloHex);
+      }
+      drawAgentNametag(ent.tagCanvas, st);
+      ent.tagTex.needsUpdate = true;
+    }
+
+    /* =========================================================================
+       10. SMART CORRIDOR WAYPOINT PATHFINDER & COURIER CHOREOGRAPHY
+       ========================================================================= */
+    function buildRingArcPoints(fromPt, toPt, radius) {
+      const a0 = Math.atan2(fromPt.z, fromPt.x);
+      let a1 = Math.atan2(toPt.z, toPt.x);
+      let diff = a1 - a0;
+      while (diff > Math.PI) diff -= Math.PI * 2;
+      while (diff < -Math.PI) diff += Math.PI * 2;
+
+      const steps = Math.max(2, Math.ceil(Math.abs(diff) / 0.45));
+      const pts = [];
+      for (let i = 1; i <= steps; i++) {
+        const ang = a0 + (diff * i) / steps;
+        pts.push({ x: Math.cos(ang) * radius, y: 0, z: Math.sin(ang) * radius });
+      }
+      return pts;
+    }
+
+    function sendAgentToRotunda(ent, delaySec, labelText) {
+      if (ent.mode !== 'SEATED') return;
+      const door = getSuiteDoorPoint(ent.suite);
+      const angle = Math.atan2(door.z, door.x) + ((ent.num % 5) - 2) * 0.08;
+      const rotundaSpot = { x: Math.cos(angle) * 7.2, y: 0.45, z: Math.sin(angle) * 7.2 };
+
+      const outPts = [
+        { x: ent.desk.walkOutPos.x, y: 0, z: ent.desk.walkOutPos.z },
+        { x: door.x, y: 0, z: door.z },
+        { x: ent.suite.corridorNode.x, y: 0, z: ent.suite.corridorNode.z },
+        rotundaSpot
+      ];
+      const backPts = [
+        { x: ent.suite.corridorNode.x, y: 0, z: ent.suite.corridorNode.z },
+        { x: door.x, y: 0, z: door.z },
+        { x: ent.desk.walkOutPos.x, y: 0, z: ent.desk.walkOutPos.z },
+        { x: ent.desk.chairPos.x, y: ent.desk.chairPos.y, z: ent.desk.chairPos.z }
+      ];
+
+      ent.waypoints = outPts;
+      ent.returnWaypoints = backPts;
+      ent.wpIndex = 0;
+      ent.departTimer = delaySec || 0;
+      ent.mode = ent.departTimer > 0 ? 'DELAYED_DEPART' : 'WALKING_OUT';
+      ent.carriedOrb.visible = ent.mode === 'WALKING_OUT';
+      ent.missionLabel = labelText || 'Carrying live evidence orb to Central Orchestrator Core';
+    }
+
+    function sendAgentSuiteToSuite(ent, destSuiteKey, destInteriorOffset, delaySec, labelText) {
+      if (ent.mode !== 'SEATED') return;
+      const destSuite = SUITES[destSuiteKey];
+      const doorStart = getSuiteDoorPoint(ent.suite);
+      const doorDest = getSuiteDoorPoint(destSuite);
+      const arc = buildRingArcPoints(ent.suite.corridorNode, destSuite.corridorNode, CORRIDOR_RING_RADIUS);
+
+      const targetSpot = {
+        x: destSuite.cx + (destInteriorOffset ? destInteriorOffset.x : 0),
+        y: 0,
+        z: destSuite.cz + (destInteriorOffset ? destInteriorOffset.z : 0)
+      };
+
+      const outPts = [
+        { x: ent.desk.walkOutPos.x, y: 0, z: ent.desk.walkOutPos.z },
+        { x: doorStart.x, y: 0, z: doorStart.z },
+        ...arc,
+        { x: doorDest.x, y: 0, z: doorDest.z },
+        targetSpot
+      ];
+
+      const revArc = arc.slice().reverse();
+      const backPts = [
+        { x: doorDest.x, y: 0, z: doorDest.z },
+        ...revArc,
+        { x: doorStart.x, y: 0, z: doorStart.z },
+        { x: ent.desk.walkOutPos.x, y: 0, z: ent.desk.walkOutPos.z },
+        { x: ent.desk.chairPos.x, y: ent.desk.chairPos.y, z: ent.desk.chairPos.z }
+      ];
+
+      ent.waypoints = outPts;
+      ent.returnWaypoints = backPts;
+      ent.wpIndex = 0;
+      ent.departTimer = delaySec || 0;
+      ent.mode = ent.departTimer > 0 ? 'DELAYED_DEPART' : 'WALKING_OUT';
+      ent.carriedOrb.visible = ent.mode === 'WALKING_OUT';
+      ent.missionLabel = labelText || ('Delivering live packet to ' + destSuite.shortTitle);
+    }
+
+    // Trigger Full Synchronized Wave Across All 8 Suites!
+    function triggerFullPipelineWave(decision) {
+      // Boost particle conduits for dramatic visual surge
+      streamConduits.forEach((c) => { c.boost = 2.6; });
+
+      const activeIds = new Set((decision && Array.isArray(decision.activated_agent_ids)) ? decision.activated_agent_ids : []);
+      const analyticalSpecialists = agentEntities.filter((e) =>
+        ['T1', 'T2', 'T3', 'T4'].includes(e.meta.suite) &&
+        (activeIds.has(e.state.agent_id) || e.state.active_in_latest)
+      );
+
+      // Dispatch up to 12 activated analytical specialists to Central Rotunda
+      const chosenAnalytical = (analyticalSpecialists.length > 0 ? analyticalSpecialists : agentEntities.slice(0, 10)).slice(0, 12);
+      chosenAnalytical.forEach((ent, idx) => {
+        sendAgentToRotunda(
+          ent,
+          idx * 0.22,
+          'Walking to Central Orchestrator with ' + ent.state.last_direction + ' Evidence Orb'
+        );
+      });
+
+      // Stage 6: Team 5 Strategy Couriers -> Suite 6 Challengers Courtroom & Central Core
+      sendAgentToRotunda(agentByNumber[33], 0.5, 'Presenting Candidate Strategy R-Model at Central Core');
+      sendAgentSuiteToSuite(agentByNumber[35], 'T8', { x: 2.2, z: 0 }, 0.8, 'Handing Strategy Blueprint to Challengers Courtroom');
+
+      // Stage 7: Team 8 Challengers -> Suite 7 Risk Officer 14-Gate Shield
+      sendAgentSuiteToSuite(agentByNumber[47], 'T6', { x: -2.0, z: -4.2 }, 1.2, 'Submitting Bear-Case Adversarial Audit to 14-Gate Risk Shield');
+      sendAgentSuiteToSuite(agentByNumber[51], 'T6', { x: 2.0, z: -4.2 }, 1.5, 'Delivering Final Provenance Certificate to Chief Risk Officer');
+
+      // Stage 8: Risk & Execution -> Account google Capital.com Vault Pillar
+      sendAgentSuiteToSuite(agentByNumber[39], 'T7', { x: -1.2, z: -1.5 }, 1.8, 'Delivering Kelly Position Size Authorization to Execution Desk');
+      sendAgentSuiteToSuite(agentByNumber[43], 'T6', { x: 0, z: -4.5 }, 0.9, 'Fetching 14-Gate Risk Sign-Off for Account google Execution');
+      sendAgentToRotunda(agentByNumber[46], 1.1, 'Syncing Live Capital.com Account google Deal Receipt with Core');
+    }
+
+    // Continuous Ambient Scout/Courier Scheduler so the HQ is ALWAYS bustling at 60 FPS!
+    let ambientCourierClock = 0;
+    let ambientRotationIdx = 0;
+    function stepAmbientBustle(dt) {
+      ambientCourierClock += dt;
+      if (ambientCourierClock < 2.2) return;
+      ambientCourierClock = 0;
+
+      const currentlyWalking = agentEntities.filter((e) => e.mode !== 'SEATED').length;
+      if (currentlyWalking >= 11) return;
+
+      // Pick next active/Tier-0/pipeline agent to walk a real route
+      const pool = agentEntities.filter((e) => e.mode === 'SEATED' && !e.meta.isChiefRisk);
+      if (pool.length === 0) return;
+
+      const pick = pool[ambientRotationIdx % pool.length];
+      ambientRotationIdx++;
+
+      if (['T1', 'T2', 'T3', 'T4'].includes(pick.meta.suite)) {
+        sendAgentToRotunda(pick, 0, 'Syncing live ' + pick.suite.key + ' telemetry orb at Central Orchestrator');
+      } else if (pick.meta.suite === 'T5') {
+        sendAgentSuiteToSuite(pick, 'T8', { x: 2.0, z: 0 }, 0, 'Delivering walk-forward strategy candidate to Challengers');
+      } else if (pick.meta.suite === 'T8') {
+        sendAgentSuiteToSuite(pick, 'T6', { x: 0, z: -4.4 }, 0, 'Auditing 14-Gate Risk Officer compliance');
+      } else if (pick.meta.suite === 'T6') {
+        sendAgentSuiteToSuite(pick, 'T7', { x: -1.0, z: 1.0 }, 0, 'Transmitting risk-approved margin cap to Execution Vault');
+      } else {
+        sendAgentToRotunda(pick, 0, 'Reporting Account google live fill & spread metrics to Core');
+      }
+    }
+
+    function stepAllAgents(dt, elapsed) {
+      for (let i = 0; i < agentEntities.length; i++) {
+        const ent = agentEntities[i];
+
+        if (ent.mode === 'DELAYED_DEPART') {
+          ent.departTimer -= dt;
+          if (ent.departTimer <= 0) {
+            ent.mode = 'WALKING_OUT';
+            ent.carriedOrb.visible = true;
+          }
+        }
+
+        if (ent.mode === 'WALKING_OUT' || ent.mode === 'WALKING_BACK') {
+          const path = ent.mode === 'WALKING_OUT' ? ent.waypoints : ent.returnWaypoints;
+          const target = path[ent.wpIndex];
+          if (target) {
+            const dx = target.x - ent.root.position.x;
+            const dz = target.z - ent.root.position.z;
+            const dy = (target.y || 0) - ent.root.position.y;
+            const dist = Math.hypot(dx, dz);
+            const step = ent.walkSpeed * dt;
+
+            if (dist <= step + 0.12) {
+              ent.root.position.set(target.x, target.y || 0, target.z);
+              ent.wpIndex++;
+              if (ent.wpIndex >= path.length) {
+                if (ent.mode === 'WALKING_OUT') {
+                  ent.mode = 'AT_TARGET';
+                  ent.pauseTimer = 1.15;
+                  ent.carriedOrb.visible = false;
+                  triggerCorePulse(ent.orbMat.color.getHex());
+                } else {
+                  ent.mode = 'SEATED';
+                  ent.root.rotation.y = ent.desk.facingRotY;
+                  ent.missionLabel = ent.state.active_in_latest
+                    ? 'Active in latest scan — computing live ' + ent.state.last_direction + ' signal at desk'
+                    : 'Monitoring market regime & Bayesian calibration at workstation';
+                }
+              }
+            } else {
+              ent.root.position.x += (dx / dist) * step;
+              ent.root.position.z += (dz / dist) * step;
+              ent.root.position.y += dy * Math.min(1, dt * 8);
+              const desiredYaw = Math.atan2(dx, dz);
+              // Smooth yaw turn
+              let diff = desiredYaw - ent.root.rotation.y;
+              while (diff > Math.PI) diff -= Math.PI * 2;
+              while (diff < -Math.PI) diff += Math.PI * 2;
+              ent.root.rotation.y += diff * Math.min(1, dt * 12);
+            }
+          }
+
+          // Natural Humanoid Walking Stride Animation
+          const stride = Math.sin(elapsed * 10.5 + ent.phase) * 0.58;
+          ent.leftLegPivot.rotation.x = stride;
+          ent.rightLegPivot.rotation.x = -stride;
+          if (ent.carriedOrb.visible) {
+            // Holding glowing data orb out in front with both hands!
+            ent.leftArmPivot.rotation.x = -0.85;
+            ent.rightArmPivot.rotation.x = -0.85;
+            ent.carriedOrb.position.y = 1.04 + Math.sin(elapsed * 6 + ent.phase) * 0.06;
+          } else {
+            ent.leftArmPivot.rotation.x = -stride * 0.75;
+            ent.rightArmPivot.rotation.x = stride * 0.75;
+          }
+          ent.headGroup.rotation.y = Math.sin(elapsed * 2.5 + ent.phase) * 0.1;
+
+        } else if (ent.mode === 'AT_TARGET') {
+          ent.pauseTimer -= dt;
+          // Face Central Crystal or target center while handing off
+          ent.leftLegPivot.rotation.x = 0;
+          ent.rightLegPivot.rotation.x = 0;
+          ent.leftArmPivot.rotation.x = -0.45 * Math.sin(elapsed * 7);
+          ent.rightArmPivot.rotation.x = -0.45 * Math.cos(elapsed * 7);
+          if (ent.pauseTimer <= 0) {
+            ent.mode = 'WALKING_BACK';
+            ent.wpIndex = 0;
+            ent.missionLabel = 'Returning along glass corridor to ' + ent.suite.key + ' workstation';
+          }
+
+        } else {
+          // SEATED AT WORKSTATION: Bent knees + rapid keyboard typing & monitor glancing!
+          ent.leftLegPivot.rotation.x = -1.15;
+          ent.rightLegPivot.rotation.x = -1.15;
+          const typeSpeed = ent.state.active_in_latest ? 13.0 : 5.5;
+          ent.leftArmPivot.rotation.x = -0.72 + Math.sin(elapsed * typeSpeed + ent.phase) * 0.14;
+          ent.rightArmPivot.rotation.x = -0.72 + Math.cos(elapsed * typeSpeed + ent.phase) * 0.14;
+          ent.headGroup.rotation.y = Math.sin(elapsed * 1.4 + ent.phase) * 0.22;
+        }
+      }
+    }
+
+    /* =========================================================================
+       11. 3 INTERACTIVE CAMERA MODES (ORBIT, WALK WASD, CHASE COURIER) + RAYCASTER
+       ========================================================================= */
+    let cameraMode = 'ORBIT'; // 'ORBIT' | 'WALK' | 'CHASE'
+    const orbitState = {
+      target: new THREE.Vector3(0, 2.0, 2),
+      desiredTarget: new THREE.Vector3(0, 2.0, 2),
+      theta: 0.0,
+      desiredTheta: 0.0,
+      phi: 0.92,
+      desiredPhi: 0.92,
+      radius: 76,
+      desiredRadius: 76
+    };
+
+    const walkState = {
+      pos: new THREE.Vector3(0, 3.2, 17.5),
+      yaw: 0,     // Facing North (-Z) toward Central Core
+      pitch: -0.04
+    };
+
+    let chaseAgentNum = null;
+    let selectedAgentNum = null;
+
+    const keysDown = {};
+    window.addEventListener('keydown', (e) => {
+      if (e.target && (e.target.tagName === 'SELECT' || e.target.tagName === 'INPUT')) return;
+      keysDown[e.code] = true;
+    });
+    window.addEventListener('keyup', (e) => {
+      keysDown[e.code] = false;
+    });
+
+    // Smooth Mouse Controls + Click-vs-Drag Raycasting
+    let isPointerDown = false;
+    let pointerButton = 0;
+    let downX = 0, downY = 0;
+    let lastX = 0, lastY = 0;
+
+    container.addEventListener('contextmenu', (e) => e.preventDefault());
+
+    container.addEventListener('pointerdown', (e) => {
+      isPointerDown = true;
+      pointerButton = e.button;
+      downX = lastX = e.clientX;
+      downY = lastY = e.clientY;
+    });
+
+    window.addEventListener('pointermove', (e) => {
+      if (!isPointerDown) {
+        // Hover cursor feedback over 51 employees
+        updateHoverCursor(e);
+        return;
+      }
+      const dx = e.clientX - lastX;
+      const dy = e.clientY - lastY;
+      lastX = e.clientX;
+      lastY = e.clientY;
+
+      if (cameraMode === 'ORBIT') {
+        if (pointerButton === 2 || pointerButton === 1 || e.shiftKey) {
+          // Pan across floor
+          const panScale = orbitState.radius * 0.0016;
+          const sinT = Math.sin(orbitState.theta);
+          const cosT = Math.cos(orbitState.theta);
+          orbitState.desiredTarget.x -= (dx * cosT + dy * sinT) * panScale;
+          orbitState.desiredTarget.z -= (-dx * sinT + dy * cosT) * panScale;
+          orbitState.desiredTarget.x = Math.max(-62, Math.min(62, orbitState.desiredTarget.x));
+          orbitState.desiredTarget.z = Math.max(-56, Math.min(56, orbitState.desiredTarget.z));
+        } else {
+          // Orbit 360
+          orbitState.desiredTheta -= dx * 0.0065;
+          orbitState.desiredPhi = Math.max(0.18, Math.min(1.46, orbitState.desiredPhi - dy * 0.0055));
+        }
+      } else if (cameraMode === 'WALK') {
+        walkState.yaw -= dx * 0.0045;
+        walkState.pitch = Math.max(-1.15, Math.min(1.15, walkState.pitch - dy * 0.0040));
+      } else if (cameraMode === 'CHASE') {
+        orbitState.desiredTheta -= dx * 0.006;
+      }
+    });
+
+    window.addEventListener('pointerup', (e) => {
+      if (!isPointerDown) return;
+      isPointerDown = false;
+      const moved = Math.hypot(e.clientX - downX, e.clientY - downY);
+      if (moved < 5 && e.button === 0 && e.target === renderer.domElement) {
+        handleSceneClick(e);
+      }
+    });
+
+    container.addEventListener('wheel', (e) => {
+      e.preventDefault();
+      if (cameraMode === 'ORBIT') {
+        orbitState.desiredRadius = Math.max(7.5, Math.min(128, orbitState.desiredRadius + e.deltaY * 0.055));
+      } else if (cameraMode === 'WALK') {
+        walkState.pos.y = Math.max(1.8, Math.min(18.0, walkState.pos.y - e.deltaY * 0.006));
+      }
+    }, { passive: false });
+
+    // Mobile Touch Pinch-to-Zoom & 2-Finger Pan (for Phone / Tablet over Tailscale or Wi-Fi)
+    let pinchStartDist = 0;
+    let pinchStartRadius = 76;
+    container.addEventListener('touchstart', (e) => {
+      if (e.touches && e.touches.length === 2) {
+        isPointerDown = false;
+        const dx = e.touches[0].clientX - e.touches[1].clientX;
+        const dy = e.touches[0].clientY - e.touches[1].clientY;
+        pinchStartDist = Math.hypot(dx, dy);
+        pinchStartRadius = orbitState.desiredRadius;
+      }
+    }, { passive: true });
+
+    container.addEventListener('touchmove', (e) => {
+      if (e.touches && e.touches.length === 2 && pinchStartDist > 10) {
+        e.preventDefault();
+        const dx = e.touches[0].clientX - e.touches[1].clientX;
+        const dy = e.touches[0].clientY - e.touches[1].clientY;
+        const dist = Math.hypot(dx, dy);
+        const scale = pinchStartDist / Math.max(dist, 10);
+        orbitState.desiredRadius = Math.max(8.5, Math.min(128, pinchStartRadius * scale));
+      }
+    }, { passive: false });
+
+    const raycaster = new THREE.Raycaster();
+    const mouseNDC = new THREE.Vector2();
+
+    function updateHoverCursor(e) {
+      if (e.target !== renderer.domElement) return;
+      mouseNDC.x = (e.clientX / window.innerWidth) * 2 - 1;
+      mouseNDC.y = -(e.clientY / window.innerHeight) * 2 + 1;
+      raycaster.setFromCamera(mouseNDC, camera);
+      const hits = raycaster.intersectObjects(clickableHitboxes, false);
+      container.style.cursor = hits.length > 0 ? 'pointer' : (isPointerDown ? 'grabbing' : 'grab');
+    }
+
+    function handleSceneClick(e) {
+      mouseNDC.x = (e.clientX / window.innerWidth) * 2 - 1;
+      mouseNDC.y = -(e.clientY / window.innerHeight) * 2 + 1;
+      raycaster.setFromCamera(mouseNDC, camera);
+      const hits = raycaster.intersectObjects(clickableHitboxes, false);
+      if (hits.length > 0) {
+        const num = hits[0].object.userData.agentNumber;
+        if (num) selectAgentDossier(num);
+      }
+    }
+
+    function selectAgentDossier(num) {
+      selectedAgentNum = num;
+      agentEntities.forEach((e) => { e.selRing.visible = (e.num === num); });
+      refreshDossierCard();
+      document.getElementById('dossier-panel').classList.remove('hidden');
+    }
+
+    function refreshDossierCard() {
+      if (!selectedAgentNum || !agentByNumber[selectedAgentNum]) return;
+      const ent = agentByNumber[selectedAgentNum];
+      const st = ent.state;
+
+      const badge = document.getElementById('dos-num');
+      badge.textContent = '#' + ent.num;
+      badge.style.borderColor = ent.suite.cssColor;
+
+      document.getElementById('dos-name').textContent = st.agent_name;
+      document.getElementById('dos-team').textContent = ent.suite.shortTitle;
+      document.getElementById('dos-activity').textContent = '📍 ' + ent.missionLabel;
+
+      const sigEl = document.getElementById('dos-signal');
+      sigEl.textContent = st.last_direction + (st.active_in_latest ? ' (ACTIVE)' : ' (STANDBY)');
+      sigEl.style.color = st.last_direction === 'BULLISH' ? '#34d399'
+        : (st.last_direction === 'BEARISH' ? '#f87171' : '#fcd34d');
+
+      const confPct = Math.round(Number(st.last_confidence || 0) * 100);
+      const strVal = Number(st.last_signal_strength || 0);
+      document.getElementById('dos-conf').textContent = confPct + '% (' + (strVal >= 0 ? '+' : '') + strVal.toFixed(2) + ')';
+
+      document.getElementById('dos-acc').textContent = (Number(st.accuracy || 0.56) * 100).toFixed(1) + '% (' + (st.total_predictions || 0) + ' runs)';
+      document.getElementById('dos-brier').textContent = Number(st.avg_brier || 0.22).toFixed(3) + ' • ' + Number(st.evidence_weight || 1.0).toFixed(2) + 'x';
+      document.getElementById('dos-cluster').textContent = st.cluster || ent.meta.cluster;
+    }
+
+    function updateCamera(dt) {
+      const sprint = (keysDown['ShiftLeft'] || keysDown['ShiftRight']) ? 2.1 : 1.0;
+
+      if (cameraMode === 'ORBIT') {
+        // Keyboard WASD gentle pan in Orbit mode too
+        const panStep = 22 * dt * sprint;
+        const sinT = Math.sin(orbitState.theta);
+        const cosT = Math.cos(orbitState.theta);
+        if (keysDown['KeyW'] || keysDown['ArrowUp']) {
+          orbitState.desiredTarget.x -= sinT * panStep;
+          orbitState.desiredTarget.z -= cosT * panStep;
+        }
+        if (keysDown['KeyS'] || keysDown['ArrowDown']) {
+          orbitState.desiredTarget.x += sinT * panStep;
+          orbitState.desiredTarget.z += cosT * panStep;
+        }
+        if (keysDown['KeyA'] || keysDown['ArrowLeft']) {
+          orbitState.desiredTarget.x -= cosT * panStep;
+          orbitState.desiredTarget.z += sinT * panStep;
+        }
+        if (keysDown['KeyD'] || keysDown['ArrowRight']) {
+          orbitState.desiredTarget.x += cosT * panStep;
+          orbitState.desiredTarget.z -= sinT * panStep;
+        }
+
+        const damp = Math.min(1, dt * 7.5);
+        orbitState.theta += (orbitState.desiredTheta - orbitState.theta) * damp;
+        orbitState.phi += (orbitState.desiredPhi - orbitState.phi) * damp;
+        orbitState.radius += (orbitState.desiredRadius - orbitState.radius) * damp;
+        orbitState.target.lerp(orbitState.desiredTarget, damp);
+
+        const cx = orbitState.target.x + orbitState.radius * Math.sin(orbitState.phi) * Math.sin(orbitState.theta);
+        const cy = orbitState.target.y + orbitState.radius * Math.cos(orbitState.phi);
+        const cz = orbitState.target.z + orbitState.radius * Math.sin(orbitState.phi) * Math.cos(orbitState.theta);
+        camera.position.set(cx, Math.max(1.5, cy), cz);
+        camera.lookAt(orbitState.target);
+
+      } else if (cameraMode === 'WALK') {
+        const moveSpeed = 16.5 * dt * sprint;
+        const forwardX = -Math.sin(walkState.yaw);
+        const forwardZ = -Math.cos(walkState.yaw);
+        const rightX = Math.cos(walkState.yaw);
+        const rightZ = -Math.sin(walkState.yaw);
+
+        if (keysDown['KeyW'] || keysDown['ArrowUp']) {
+          walkState.pos.x += forwardX * moveSpeed;
+          walkState.pos.z += forwardZ * moveSpeed;
+        }
+        if (keysDown['KeyS'] || keysDown['ArrowDown']) {
+          walkState.pos.x -= forwardX * moveSpeed;
+          walkState.pos.z -= forwardZ * moveSpeed;
+        }
+        if (keysDown['KeyA'] || keysDown['ArrowLeft']) {
+          walkState.pos.x -= rightX * moveSpeed;
+          walkState.pos.z -= rightZ * moveSpeed;
+        }
+        if (keysDown['KeyD'] || keysDown['ArrowRight']) {
+          walkState.pos.x += rightX * moveSpeed;
+          walkState.pos.z += rightZ * moveSpeed;
+        }
+        if (keysDown['KeyE'] || keysDown['Space']) {
+          walkState.pos.y = Math.min(18.0, walkState.pos.y + 9.0 * dt);
+        }
+        if (keysDown['KeyQ'] || keysDown['KeyC']) {
+          walkState.pos.y = Math.max(1.8, walkState.pos.y - 9.0 * dt);
+        }
+
+        walkState.pos.x = Math.max(-61, Math.min(61, walkState.pos.x));
+        walkState.pos.z = Math.max(-55, Math.min(55, walkState.pos.z));
+
+        camera.position.copy(walkState.pos);
+        const lookTarget = new THREE.Vector3(
+          walkState.pos.x - Math.sin(walkState.yaw) * Math.cos(walkState.pitch) * 10,
+          walkState.pos.y + Math.sin(walkState.pitch) * 10,
+          walkState.pos.z - Math.cos(walkState.yaw) * Math.cos(walkState.pitch) * 10
+        );
+        camera.lookAt(lookTarget);
+
+      } else if (cameraMode === 'CHASE') {
+        let ent = chaseAgentNum ? agentByNumber[chaseAgentNum] : null;
+        if (!ent || (ent.mode === 'SEATED' && !selectedAgentNum)) {
+          const walker = agentEntities.find((e) => e.mode === 'WALKING_OUT' || e.mode === 'WALKING_BACK');
+          if (walker) {
+            ent = walker;
+            chaseAgentNum = walker.num;
+          } else {
+            ent = agentByNumber[1];
+          }
+        }
+        const yaw = ent.root.rotation.y;
+        const desiredCam = new THREE.Vector3(
+          ent.root.position.x - Math.sin(yaw) * 6.4,
+          ent.root.position.y + 4.0,
+          ent.root.position.z - Math.cos(yaw) * 6.4
+        );
+        camera.position.lerp(desiredCam, Math.min(1, dt * 5.5));
+        const lookPt = new THREE.Vector3(
+          ent.root.position.x + Math.sin(yaw) * 3.0,
+          ent.root.position.y + 1.8,
+          ent.root.position.z + Math.cos(yaw) * 3.0
+        );
+        camera.lookAt(lookPt);
+      }
+    }
+
+    /* =========================================================================
+       12. LIVE BACKEND POLLING (/api/office_state EVERY 2.5s) & ACTIONS
+       ========================================================================= */
+    let lastDecisionId = null;
+    let pollInFlight = false;
+
+    async function fetchOfficeState() {
+      if (pollInFlight) return;
+      pollInFlight = true;
+      try {
+        let data = null;
+        const resp = await fetch('/api/office_state', { cache: 'no-store' });
+        if (resp.ok) {
+          data = await resp.json();
+        } else {
+          // Graceful fallback to /api/status + /api/agents + /api/decisions
+          const [stR, agR, dcR] = await Promise.all([
+            fetch('/api/status', { cache: 'no-store' }),
+            fetch('/api/agents', { cache: 'no-store' }),
+            fetch('/api/decisions', { cache: 'no-store' })
+          ]);
+          const st = stR.ok ? await stR.json() : {};
+          const ag = agR.ok ? await agR.json() : {};
+          const dc = dcR.ok ? await dcR.json() : {};
+          const decs = Array.isArray(dc.decisions) ? dc.decisions : [];
+          data = {
+            status: st,
+            agents: Array.isArray(ag.agents) ? ag.agents : [],
+            latest_decision: decs[0] || null,
+            recent_decisions: decs
+          };
+        }
+        if (data) applyOfficeState(data);
+      } catch (err) {
+        // Keep smooth 3D simulation running seamlessly even if server briefly restarts
+      } finally {
+        pollInFlight = false;
+      }
+    }
+
+    function applyOfficeState(data) {
+      const status = data.status || {};
+      const portfolio = data.portfolio || null;
+      const latest = data.latest_decision || null;
+      const agentsArr = Array.isArray(data.agents) ? data.agents : [];
+      const newsWire = data.live_news_wire || null;
+
+      // 1) Top Bar Account Lock & Auto-Pilot
+      const acctName = status.locked_demo_subaccount_name || (portfolio && portfolio.accountName) || 'Account google';
+      const acctId = status.locked_demo_subaccount_id || (portfolio && portfolio.accountId) || '333550737915466014';
+      document.getElementById('hud-lock-label').textContent =
+        acctName.toUpperCase() + ' • ' + acctId + ' • DEMO LOCKED';
+
+      const apEnabled = Boolean(status.auto_pilot_enabled);
+      const apIntervalMin = Math.max(1, Math.round(Number(status.auto_interval_seconds || 300) / 60));
+      const apBtn = document.getElementById('btn-autopilot');
+      apBtn.className = 'btn ' + (apEnabled ? 'autopilot-on' : 'autopilot-off');
+      document.getElementById('autopilot-label').textContent =
+        '24/7 Auto-Pilot: ' + (apEnabled ? ('ON (' + apIntervalMin + 'm)') : 'PAUSED');
+
+      // Populate instrument dropdown dynamically if backend exposes instruments
+      if (Array.isArray(status.instruments) && status.instruments.length > 0) {
+        const sel = document.getElementById('eval-instrument');
+        const existing = new Set(Array.from(sel.options).map((o) => o.value));
+        status.instruments.forEach((inst) => {
+          if (!existing.has(inst)) {
+            const opt = document.createElement('option');
+            opt.value = inst;
+            opt.textContent = inst;
+            sel.appendChild(opt);
+          }
+        });
+      }
+
+      // 2) Portfolio Metrics & Open Positions HUD + 3D Vault
+      if (portfolio) {
+        const bal = (portfolio.balance && typeof portfolio.balance === 'object') ? portfolio.balance : {};
+        const eq = bal.balance != null ? Number(bal.balance) : 20985.40;
+        const av = bal.available != null ? Number(bal.available) : eq;
+        const upl = bal.profitLoss != null ? Number(bal.profitLoss) : 0;
+        const posList = normalizePositions(portfolio.open_positions);
+
+        document.getElementById('hud-equity').textContent =
+          'A$' + eq.toLocaleString('en-AU', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+        document.getElementById('hud-available').textContent =
+          'A$' + av.toLocaleString('en-AU', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+
+        const uplEl = document.getElementById('hud-upl');
+        uplEl.textContent = (upl >= 0 ? '+A$' : '-A$') + Math.abs(upl).toFixed(2);
+        uplEl.className = 'metric-val ' + (upl >= 0 ? 'pos' : 'neg');
+
+        const openCnt = portfolio.open_positions_count != null ? portfolio.open_positions_count : posList.length;
+        document.getElementById('hud-open-count').textContent = openCnt + ' Active';
+        document.getElementById('hud-pos-summary').textContent = openCnt + ' LIVE';
+
+        const posContainer = document.getElementById('hud-positions-list');
+        if (posList.length === 0) {
+          posContainer.innerHTML = '<div class="pos-row" style="grid-template-columns:1fr;"><span style="color:#94a3b8;">No open positions in Account google</span></div>';
+        } else {
+          posContainer.innerHTML = posList.slice(0, 8).map((p) => {
+            const buy = String(p.direction).toUpperCase() === 'BUY';
+            const u = Number(p.upl || 0);
+            const uColor = u >= 0 ? '#34d399' : '#f87171';
+            const uStr = (u >= 0 ? '+A$' : '-A$') + Math.abs(u).toFixed(2);
+            return '<div class="pos-row">' +
+              '<span class="pos-epic">' + escapeHtml(String(p.epic)) + '</span>' +
+              '<span class="dir-tag ' + (buy ? 'buy' : 'sell') + '">' + (buy ? 'BUY' : 'SELL') + '</span>' +
+              '<span style="color:#cbd5e1;">' + Number(p.size).toFixed(2).replace(/\.00$/, '') + '</span>' +
+              '<span style="text-align:right;font-weight:700;color:' + uColor + ';">' + uStr + '</span>' +
+              '</div>';
+          }).join('');
+        }
+
+        updateVaultVisuals(portfolio);
+      }
+
+      // 3) Update All 51 Specialist States
+      const activeSet = new Set((latest && Array.isArray(latest.activated_agent_ids)) ? latest.activated_agent_ids : []);
+      agentsArr.forEach((a) => {
+        const num = Number(a.agent_number);
+        const ent = agentByNumber[num];
+        if (!ent) return;
+        ent.state = {
+          agent_id: a.agent_id || ent.state.agent_id,
+          agent_number: num,
+          agent_name: a.agent_name || ent.state.agent_name,
+          team: a.team || ent.state.team,
+          cluster: a.cluster || ent.state.cluster,
+          accuracy: a.accuracy != null ? Number(a.accuracy) : (a.shrunk_accuracy != null ? Number(a.shrunk_accuracy) : ent.state.accuracy),
+          avg_brier: a.avg_brier != null ? Number(a.avg_brier) : (a.brier_score != null ? Number(a.brier_score) : ent.state.avg_brier),
+          evidence_weight: a.evidence_weight != null ? Number(a.evidence_weight) : ent.state.evidence_weight,
+          total_predictions: a.total_predictions != null ? Number(a.total_predictions) : ent.state.total_predictions,
+          active_in_latest: a.active_in_latest != null ? Boolean(a.active_in_latest) : activeSet.has(a.agent_id),
+          last_direction: a.last_direction || ent.state.last_direction || 'NO_SIGNAL',
+          last_confidence: a.last_confidence != null ? Number(a.last_confidence) : ent.state.last_confidence,
+          last_signal_strength: a.last_signal_strength != null ? Number(a.last_signal_strength) : ent.state.last_signal_strength
+        };
+        updateEntityAppearance(ent);
+      });
+
+      const activeTotal = agentEntities.filter((e) => e.state.active_in_latest).length;
+      document.getElementById('hud-active-agents-count').textContent = activeTotal + '/51 Active';
+
+      // 4) Latest Decision -> Scoreboard, 8-Stage Pipeline Tracker, Risk Gate & Courier Wave!
+      if (latest) {
+        const out = String(latest.outcome || 'NO TRADE');
+        const verdEl = document.getElementById('hud-latest-verdict');
+        verdEl.textContent = (latest.instrument || '') + ' ' + out;
+        verdEl.className = 'metric-val ' + (out.includes('APPROVED') ? 'pos' : (out.includes('REJECTED') ? 'neg' : 'cyan'));
+
+        updateScoreboardCanvas(latest);
+        updateRiskGateVisuals(latest);
+        updatePipelineStagesHUD(latest, status.auto_currently_scanning);
+
+        if (latest.decision_id && latest.decision_id !== lastDecisionId) {
+          const isInitial = (lastDecisionId === null);
+          lastDecisionId = latest.decision_id;
+          triggerFullPipelineWave(latest);
+          if (!isInitial) {
+            flashBanner('📡 New Decision [' + (latest.instrument || '') + ']: ' + out);
+          }
+        }
+      }
+
+      // 5) Live News & Politician Insider Wire
+      if (newsWire && typeof newsWire === 'object') {
+        redrawNewsBoard(newsWire);
+        renderHudNewsWire(newsWire);
+      }
+
+      if (selectedAgentNum) refreshDossierCard();
+    }
+
+    function updatePipelineStagesHUD(decision, scanning) {
+      const pills = document.querySelectorAll('#pipeline-tracker .stage-pill');
+      const risk = decision && decision.risk_approval ? decision.risk_approval : null;
+      const vetoed = Boolean(risk && (risk.veto_exercised || risk.approved === false));
+      const approved = String((decision && decision.outcome) || '').includes('APPROVED');
+
+      pills.forEach((p) => {
+        const stg = Number(p.getAttribute('data-stage'));
+        p.className = 'stage-pill active';
+        if (stg === 8) {
+          p.className = 'stage-pill ' + (vetoed ? 'veto' : (approved ? 'approved' : 'active'));
+        } else if (scanning) {
+          p.className = 'stage-pill approved';
+        }
+      });
+    }
+
+    function renderHudNewsWire(newsWire) {
+      const box = document.getElementById('hud-wire-list');
+      const keys = Object.keys(newsWire);
+      if (keys.length === 0) return;
+      const html = [];
+      keys.slice(0, 5).forEach((inst) => {
+        const entry = newsWire[inst] || {};
+        const nSent = entry.news_sentiment != null ? Number(entry.news_sentiment).toFixed(2) : '0.00';
+        const pScore = entry.politician_insider_score != null ? Number(entry.politician_insider_score).toFixed(2) : '0.00';
+        const isPolStrong = Math.abs(Number(pScore)) >= 0.2;
+        let hlText = 'Live market feed & sentiment surveillance active';
+        if (Array.isArray(entry.headlines) && entry.headlines.length > 0) {
+          const h0 = entry.headlines[0];
+          hlText = typeof h0 === 'string' ? h0 : (h0.title || h0.headline || '');
+        }
+        html.push(
+          '<div class="wire-item ' + (isPolStrong ? 'pol' : '') + '">' +
+          '<div class="wire-meta"><span>' + escapeHtml(inst) + ' • News ' + nSent + '</span>' +
+          '<span style="color:#fbbf24;">Pol ' + pScore + '</span></div>' +
+          escapeHtml(String(hlText).slice(0, 95)) +
+          '</div>'
+        );
+      });
+      if (html.length > 0) box.innerHTML = html.join('');
+    }
+
+    function escapeHtml(s) {
+      return s.replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+    }
+
+    let bannerTimeout = null;
+    function flashBanner(msg) {
+      const b = document.getElementById('dispatch-banner');
+      b.textContent = msg;
+      b.classList.add('show');
+      if (bannerTimeout) clearTimeout(bannerTimeout);
+      bannerTimeout = setTimeout(() => b.classList.remove('show'), 4200);
+    }
+
+    /* =========================================================================
+       13. PUBLIC UI CONTROLLER API (window.HQApp)
+       ========================================================================= */
+    window.HQApp = {
+      setCameraMode(mode) {
+        cameraMode = mode;
+        document.getElementById('cam-orbit').classList.toggle('active-mode', mode === 'ORBIT');
+        document.getElementById('cam-walk').classList.toggle('active-mode', mode === 'WALK');
+        document.getElementById('cam-chase').classList.toggle('active-mode', mode === 'CHASE');
+        document.getElementById('cam-next-courier').style.display = mode === 'CHASE' ? 'inline-flex' : 'none';
+        document.getElementById('walk-hint').classList.toggle('visible', mode === 'WALK');
+
+        if (mode === 'WALK') {
+          walkState.pos.set(0, 3.2, 18.5);
+          walkState.yaw = 0;
+          walkState.pitch = -0.02;
+        } else if (mode === 'CHASE') {
+          const activeWalker = agentEntities.find((e) => e.mode === 'WALKING_OUT' || e.mode === 'WALKING_BACK');
+          if (!activeWalker) sendAgentToRotunda(agentByNumber[1], 0, 'Leading live scout patrol to Central Core');
+          chaseAgentNum = selectedAgentNum || (activeWalker ? activeWalker.num : 1);
+        }
+      },
+
+      cycleChaseTarget() {
+        const walkers = agentEntities.filter((e) => e.mode !== 'SEATED');
+        const list = walkers.length > 0 ? walkers : agentEntities;
+        const curIdx = list.findIndex((e) => e.num === chaseAgentNum);
+        const next = list[(curIdx + 1) % list.length];
+        chaseAgentNum = next.num;
+        selectAgentDossier(next.num);
+      },
+
+      teleportRoom(roomKey) {
+        document.querySelectorAll('#room-pills .room-pill').forEach((b) => {
+          b.classList.toggle('active', b.getAttribute('data-room') === roomKey);
+        });
+
+        if (cameraMode === 'CHASE') this.setCameraMode('ORBIT');
+
+        if (roomKey === 'OVERVIEW') {
+          if (cameraMode === 'WALK') {
+            walkState.pos.set(0, 3.2, 20);
+            walkState.yaw = 0;
+          } else {
+            orbitState.desiredTarget.set(0, 2.0, 2);
+            orbitState.desiredRadius = 76;
+            orbitState.desiredPhi = 0.92;
+            orbitState.desiredTheta = 0.0;
+          }
+          return;
+        }
+
+        if (roomKey === 'ROTUNDA') {
+          if (cameraMode === 'WALK') {
+            walkState.pos.set(0, 3.2, 13.5);
+            walkState.yaw = 0;
+          } else {
+            orbitState.desiredTarget.set(0, 4.5, 0);
+            orbitState.desiredRadius = 24;
+            orbitState.desiredPhi = 1.05;
+          }
+          return;
+        }
+
+        const s = SUITES[roomKey];
+        if (!s) return;
+        if (cameraMode === 'WALK') {
+          const door = getSuiteDoorPoint(s);
+          walkState.pos.set(door.x, 3.2, door.z);
+          walkState.yaw = Math.atan2(door.x - s.cx, door.z - s.cz);
+          walkState.pitch = -0.05;
+        } else {
+          orbitState.desiredTarget.set(s.camTarget.x, s.camTarget.y, s.camTarget.z);
+          orbitState.desiredRadius = 25;
+          orbitState.desiredPhi = 0.96;
+          orbitState.desiredTheta = Math.atan2(s.camPos.x - s.camTarget.x, s.camPos.z - s.camTarget.z);
+        }
+      },
+
+      toggleLeftPanel() {
+        const panel = document.getElementById('left-panel');
+        const collapsed = panel.classList.toggle('collapsed');
+        document.getElementById('btn-collapse-left').textContent = collapsed ? 'Show' : 'Hide';
+      },
+
+      closeDossier() {
+        selectedAgentNum = null;
+        agentEntities.forEach((e) => { e.selRing.visible = false; });
+        document.getElementById('dossier-panel').classList.add('hidden');
+      },
+
+      chaseSelectedAgent() {
+        if (!selectedAgentNum) return;
+        const ent = agentByNumber[selectedAgentNum];
+        if (ent && ent.mode === 'SEATED') {
+          sendAgentToRotunda(ent, 0, 'Dispatched on live courier inspection to Central Core');
+        }
+        chaseAgentNum = selectedAgentNum;
+        this.setCameraMode('CHASE');
+      },
+
+      focusSelectedDesk() {
+        if (!selectedAgentNum || !agentByNumber[selectedAgentNum]) return;
+        const ent = agentByNumber[selectedAgentNum];
+        this.setCameraMode('ORBIT');
+        orbitState.desiredTarget.set(ent.root.position.x, 1.8, ent.root.position.z);
+        orbitState.desiredRadius = 11.5;
+        orbitState.desiredPhi = 1.05;
+      },
+
+      async dispatchEvaluate() {
+        const inst = document.getElementById('eval-instrument').value || 'XAUUSD';
+        const tf = document.getElementById('eval-timeframe').value || 'H1';
+        const btn = document.getElementById('btn-dispatch');
+        btn.disabled = true;
+        btn.textContent = '⚡ Running 51-Agent Pipeline...';
+        flashBanner('🚀 Live 51-Agent Pipeline Dispatched on ' + inst + ' (' + tf + ') — Watch Suites 1–8!');
+        triggerFullPipelineWave(null);
+
+        try {
+          const r = await fetch('/api/evaluate', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ instrument: inst, timeframe: tf, scenario: 'REAL_CAPITAL_LIVE_MARKET', force_full: true })
+          });
+          if (r.ok) {
+            const dec = await r.json();
+            updateScoreboardCanvas(dec);
+            updateRiskGateVisuals(dec);
+            triggerFullPipelineWave(dec);
+            flashBanner('✅ ' + inst + ' (' + tf + ') Verdict: ' + (dec.outcome || 'COMPLETE'));
+          }
+          await fetchOfficeState();
+        } catch (err) {
+          flashBanner('⚠️ Live pipeline request completed with local fallback');
+        } finally {
+          btn.disabled = false;
+          btn.textContent = '⚡ Dispatch Live 51-Agent Pipeline';
+        }
+      },
+
+      async dispatchFullScan() {
+        const btn = document.getElementById('btn-scan-all');
+        btn.disabled = true;
+        btn.textContent = '🛰️ Scanning 11 Markets...';
+        flashBanner('🛰️ Full 11-Market Capital.com Live Sweep Initiated Across All 8 Suites!');
+        triggerFullPipelineWave(null);
+        try {
+          await fetch('/api/scan_24_7', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: '{}'
+          });
+          await fetchOfficeState();
+          flashBanner('✅ Full Multi-Market Scan Synced with Account google!');
+        } catch (err) {
+          // ignore
+        } finally {
+          btn.disabled = false;
+          btn.textContent = '🛰️ Scan All 11 Markets';
+        }
+      },
+
+      async toggleAutopilot() {
+        try {
+          await fetch('/api/toggle_autopilot', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: '{}'
+          });
+          await fetchOfficeState();
+        } catch (err) {
+          // ignore
+        }
+      }
+    };
+
+    /* =========================================================================
+       14. MAIN 60 FPS ANIMATION LOOP & RESIZE HANDLER
+       ========================================================================= */
+    window.addEventListener('resize', () => {
+      camera.aspect = window.innerWidth / window.innerHeight;
+      camera.updateProjectionMatrix();
+      renderer.setSize(window.innerWidth, window.innerHeight);
+      renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
+    });
+
+    const clock = new THREE.Clock();
+    let elapsedTotal = 0;
+
+    // Kick off initial wave so the HQ is immediately alive on load!
+    triggerFullPipelineWave(null);
+    fetchOfficeState();
+    setInterval(fetchOfficeState, 2500);
+
+    function animate() {
+      requestAnimationFrame(animate);
+      const dt = Math.min(clock.getDelta(), 0.08);
+      elapsedTotal += dt;
+
+      // 1) Central Orchestrator Crystal & Gyro Rings
+      coreCrystal.rotation.y = elapsedTotal * 0.48;
+      coreCrystal.rotation.x = Math.sin(elapsedTotal * 0.35) * 0.25;
+      innerCrystal.rotation.y = -elapsedTotal * 0.85;
+      gyroRing1.rotation.x = Math.PI / 3 + elapsedTotal * 0.65;
+      gyroRing1.rotation.y = elapsedTotal * 0.4;
+      gyroRing2.rotation.x = -Math.PI / 4 - elapsedTotal * 0.52;
+      gyroRing2.rotation.z = elapsedTotal * 0.35;
+
+      if (corePulseAlpha > 0.01) {
+        corePulseScale += dt * 9.5;
+        corePulseAlpha = Math.max(0, corePulseAlpha - dt * 1.1);
+        corePulseRing.scale.set(corePulseScale, corePulseScale, 1);
+        corePulseRing.material.opacity = corePulseAlpha;
+      }
+
+      // 2) Suite 2 Floating 3D Candlesticks Animation
+      for (let i = 0; i < dynamicProps.candles.length; i++) {
+        const c = dynamicProps.candles[i];
+        c.holder.position.y = c.baseOffset + Math.sin(elapsedTotal * 2.1 + c.phase) * 0.26;
+        const pulse = 0.85 + Math.sin(elapsedTotal * 3.0 + c.phase) * 0.22;
+        c.body.scale.y = pulse;
+      }
+
+      // 3) Suite 3 Quant Sine/Regime Hologram Wave
+      if (dynamicProps.quantWavePoints) {
+        const qw = dynamicProps.quantWavePoints;
+        const arr = qw.geo.attributes.position.array;
+        for (let i = 0; i < qw.count; i++) {
+          const u = i / (qw.count - 1);
+          arr[i * 3 + 1] = 2.55 + Math.sin(u * Math.PI * 4 + elapsedTotal * 3.2) * 0.75 * Math.sin(u * Math.PI);
+          arr[i * 3 + 2] = qw.cz + Math.cos(u * Math.PI * 3 - elapsedTotal * 2.1) * 0.45;
+        }
+        qw.geo.attributes.position.needsUpdate = true;
+      }
+
+      // 4) Suite 4 AI GPU Server Rack LEDs & Suite 6 Challenger Prism
+      for (let i = 0; i < dynamicProps.serverLeds.length; i++) {
+        const led = dynamicProps.serverLeds[i];
+        const on = Math.sin(elapsedTotal * 8.0 + led.phase) > -0.2;
+        led.mat.color.setHex(on ? ((i % 2 === 0) ? 0xa855f7 : 0x38bdf8) : 0x1e1b4b);
+      }
+      if (dynamicProps.challengerPrism) {
+        dynamicProps.challengerPrism.rotation.y = elapsedTotal * 0.9;
+        dynamicProps.challengerPrism.position.y = 2.3 + Math.sin(elapsedTotal * 2.5) * 0.18;
+      }
+
+      // 5) Suite 8 Account google Orbiting Open Position Cubes
+      dynamicProps.positionOrbitGroup.rotation.y = elapsedTotal * 0.36;
+
+      // 6) Simultaneous 3D Fiber-Optic Data Stream Packets
+      for (let i = 0; i < streamConduits.length; i++) {
+        streamConduits[i].boost = Math.max(1.0, streamConduits[i].boost - dt * 0.45);
+      }
+      for (let i = 0; i < streamParticles.length; i++) {
+        const sp = streamParticles[i];
+        sp.t = (sp.t + dt * sp.speed * sp.conduit.boost) % 1.0;
+        const pt = sp.conduit.curve.getPointAt(sp.t);
+        sp.mesh.position.copy(pt);
+      }
+
+      // 7) All 51 Articulated 3D Specialists & Office-to-Office Courier Movement
+      stepAmbientBustle(dt);
+      stepAllAgents(dt, elapsedTotal);
+
+      // 8) Interactive Camera Update & Render
+      updateCamera(dt);
+      renderer.render(scene, camera);
+    }
+
+    animate();
+  })();
+  </script>
+</body>
+</html>

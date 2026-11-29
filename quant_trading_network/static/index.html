@@ -1,0 +1,465 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>51-Specialist Quantitative Trading Intelligence Network</title>
+  <style>
+    :root {
+      --bg: #080c14;
+      --panel: #101726;
+      --panel-alt: #151f33;
+      --border: #22314f;
+      --text: #e6edf7;
+      --muted: #8ea0be;
+      --accent: #38bdf8;
+      --green: #10b981;
+      --red: #ef4444;
+      --amber: #f59e0b;
+      --purple: #a78bfa;
+    }
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+    body {
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Inter, Roboto, sans-serif;
+      background: var(--bg);
+      color: var(--text);
+      line-height: 1.5;
+      padding: 20px 26px;
+    }
+    header {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      flex-wrap: wrap;
+      gap: 14px;
+      padding-bottom: 18px;
+      border-bottom: 1px solid var(--border);
+      margin-bottom: 20px;
+    }
+    .title-group h1 { font-size: 1.35rem; font-weight: 700; letter-spacing: -0.01em; }
+    .title-group p { font-size: 0.85rem; color: var(--muted); margin-top: 3px; }
+    .demo-badge {
+      background: rgba(16, 185, 129, 0.14);
+      border: 1px solid var(--green);
+      color: #6ee7b7;
+      padding: 7px 14px;
+      border-radius: 999px;
+      font-size: 0.78rem;
+      font-weight: 700;
+      letter-spacing: 0.04em;
+    }
+    .kpi-grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(185px, 1fr));
+      gap: 14px;
+      margin-bottom: 20px;
+    }
+    .kpi-card {
+      background: var(--panel);
+      border: 1px solid var(--border);
+      border-radius: 12px;
+      padding: 15px 18px;
+    }
+    .kpi-card .label { font-size: 0.75rem; color: var(--muted); text-transform: uppercase; letter-spacing: 0.05em; }
+    .kpi-card .val { font-size: 1.55rem; font-weight: 700; margin-top: 4px; color: var(--accent); }
+    .kpi-card .sub { font-size: 0.76rem; color: var(--muted); margin-top: 2px; }
+    .controls {
+      background: var(--panel);
+      border: 1px solid var(--border);
+      border-radius: 12px;
+      padding: 16px;
+      display: flex;
+      flex-wrap: wrap;
+      gap: 12px;
+      align-items: center;
+      margin-bottom: 20px;
+    }
+    select, button {
+      background: var(--panel-alt);
+      color: var(--text);
+      border: 1px solid var(--border);
+      padding: 9px 14px;
+      border-radius: 8px;
+      font-size: 0.86rem;
+    }
+    button {
+      cursor: pointer;
+      font-weight: 600;
+      background: linear-gradient(135deg, #0284c7, #2563eb);
+      border: none;
+      transition: opacity 0.15s;
+    }
+    button:hover { opacity: 0.9; }
+    button.secondary { background: var(--panel-alt); border: 1px solid var(--accent); color: var(--accent); }
+    .layout-two-col {
+      display: grid;
+      grid-template-columns: 1.25fr 1fr;
+      gap: 18px;
+      margin-bottom: 22px;
+    }
+    @media (max-width: 1100px) { .layout-two-col { grid-template-columns: 1fr; } }
+    .card {
+      background: var(--panel);
+      border: 1px solid var(--border);
+      border-radius: 12px;
+      padding: 18px;
+    }
+    .card h2 {
+      font-size: 1rem;
+      margin-bottom: 12px;
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+    }
+    .pill {
+      display: inline-block;
+      padding: 3px 10px;
+      border-radius: 999px;
+      font-size: 0.74rem;
+      font-weight: 700;
+    }
+    .pill-approved { background: rgba(16, 185, 129, 0.18); color: #34d399; border: 1px solid #10b981; }
+    .pill-rejected { background: rgba(239, 68, 68, 0.18); color: #f87171; border: 1px solid #ef4444; }
+    .pill-notrade { background: rgba(142, 160, 190, 0.16); color: #cbd5e1; border: 1px solid #475569; }
+    .pill-wait { background: rgba(245, 158, 11, 0.18); color: #fbbf24; border: 1px solid #f59e0b; }
+    .decision-item {
+      background: var(--panel-alt);
+      border: 1px solid var(--border);
+      border-radius: 10px;
+      padding: 14px;
+      margin-bottom: 12px;
+    }
+    .decision-meta {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      margin-bottom: 8px;
+      flex-wrap: wrap;
+      gap: 8px;
+    }
+    .kv-row {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(135px, 1fr));
+      gap: 8px;
+      font-size: 0.8rem;
+      margin: 10px 0;
+      padding: 9px;
+      background: rgba(8, 12, 20, 0.55);
+      border-radius: 8px;
+      overflow-wrap: anywhere;
+      word-break: break-word;
+    }
+    .kv-row > div { min-width: 0; overflow-wrap: anywhere; word-break: break-word; }
+    .kv-row span { color: var(--muted); display: block; font-size: 0.7rem; }
+    ul.compact { padding-left: 18px; font-size: 0.8rem; color: #cbd5e1; margin-top: 6px; }
+    ul.compact li { margin-bottom: 3px; }
+    table { width: 100%; border-collapse: collapse; font-size: 0.8rem; }
+    th, td { text-align: left; padding: 8px 10px; border-bottom: 1px solid var(--border); }
+    th { color: var(--muted); font-weight: 600; font-size: 0.73rem; text-transform: uppercase; }
+    .scroll-table { max-height: 520px; overflow-y: auto; }
+    .risk-grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fill, minmax(150px, 1fr));
+      gap: 6px;
+      margin-top: 8px;
+    }
+    .risk-chip {
+      font-size: 0.73rem;
+      padding: 5px 8px;
+      border-radius: 6px;
+      background: rgba(16, 185, 129, 0.1);
+      border: 1px solid rgba(16, 185, 129, 0.35);
+      color: #6ee7b7;
+    }
+    .risk-chip.fail {
+      background: rgba(239, 68, 68, 0.15);
+      border-color: rgba(239, 68, 68, 0.5);
+      color: #fca5a5;
+    }
+  </style>
+</head>
+<body>
+  <header>
+    <div class="title-group">
+      <h1>51-Specialist Quantitative Trading Intelligence Network</h1>
+      <p>8 Specialist Teams &bull; De-Correlated Evidence Aggregation &bull; Adversarial Challenge &bull; Mandatory Risk Officer Veto</p>
+    </div>
+    <div style="display:flex;align-items:center;gap:12px;flex-wrap:wrap;">
+      <a href="/forex" style="text-decoration:none;"><button style="background:linear-gradient(135deg,#0284c7,#10b981);">Forex Intelligence Desk</button></a>
+      <a href="/office" style="text-decoration:none;"><button style="background:linear-gradient(135deg,#7c3aed,#06b6d4);box-shadow:0 0 16px rgba(124,58,237,0.45),0 0 24px rgba(6,182,212,0.3);">Enter 3D Quant Company HQ</button></a>
+      <div class="demo-badge" id="demoLockBadge">CAPITAL.COM DEMO LOCKED &bull; LIVE TRADING DISABLED</div>
+    </div>
+  </header>
+
+  <section class="kpi-grid">
+    <div class="kpi-card">
+      <div class="label">Logical Specialists</div>
+      <div class="val" id="kpiAgents">51</div>
+      <div class="sub">Across 8 Hierarchical Teams</div>
+    </div>
+    <div class="kpi-card">
+      <div class="label">24/7 Tier-0 Watchers</div>
+      <div class="val" id="kpiWatchers">7</div>
+      <div class="sub">Lightweight Continuous Scan</div>
+    </div>
+    <div class="kpi-card">
+      <div class="label">Markets Covered</div>
+      <div class="val">4</div>
+      <div class="sub">Stocks &bull; Forex &bull; Gold &bull; Crypto</div>
+    </div>
+    <div class="kpi-card">
+      <div class="label">Decisions Audited</div>
+      <div class="val" id="kpiDecisions">0</div>
+      <div class="sub">Full Provenance Logged</div>
+    </div>
+    <div class="kpi-card">
+      <div class="label">Dynamic Subagents</div>
+      <div class="val" id="kpiSubagents">0</div>
+      <div class="sub">Scoped On-Demand Research</div>
+    </div>
+    <div class="kpi-card">
+      <div class="label">24/7 Auto-Pilot</div>
+      <div class="val" id="kpiAutoPilot" style="color:var(--green)">ON (15m)</div>
+      <div class="sub" id="kpiAutoSub">Autonomous H1+H4 Research</div>
+    </div>
+  </section>
+
+  <section class="controls">
+    <select id="selInstrument">
+      <option value="US100">US100 (Nasdaq-100 Index)</option>
+      <option value="US500">US500 (S&amp;P 500 Index)</option>
+      <option value="NVDA">NVDA (NVIDIA Stock)</option>
+      <option value="TSLA">TSLA (Tesla Stock)</option>
+      <option value="AAPL">AAPL (Apple Stock)</option>
+      <option value="XAUUSD">XAUUSD (Gold)</option>
+      <option value="EURUSD">EURUSD (Forex)</option>
+      <option value="GBPUSD">GBPUSD (Forex)</option>
+      <option value="USDJPY">USDJPY (Forex)</option>
+      <option value="BTCUSD">BTCUSD (Crypto)</option>
+      <option value="ETHUSD">ETHUSD (Crypto)</option>
+    </select>
+    <select id="selTimeframe">
+      <option value="H1">H1 Timeframe</option>
+      <option value="M15">M15 Timeframe</option>
+      <option value="H4">H4 Timeframe</option>
+      <option value="D1">D1 Timeframe</option>
+    </select>
+    <select id="selScenario">
+      <option value="REAL_CAPITAL_LIVE_MARKET">Live Market: Real-Time Capital.com Candles &amp; Account Google</option>
+      <option value="GOLD_TREND_BREAKOUT">Scenario: Coherent Trend + Breakout</option>
+      <option value="FX_CHOPPY_NO_TRADE">Scenario: Choppy Low-Edge Range (Expect NO TRADE)</option>
+      <option value="NEWS_EMBARGO_RISK_VETO">Scenario: Pre-CPI Wide Spread (Expect Risk Officer VETO)</option>
+      <option value="CRYPTO_VOL_SHOCK_SUBAGENT">Scenario: Volatility & Funding Spike (Spawns Subagents)</option>
+      <option value="MEAN_REVERSION_EXTREME">Scenario: OU Mean-Reversion Stretch</option>
+    </select>
+    <button onclick="runEvaluation()">Run 8-Step Hierarchical Pipeline</button>
+    <button class="secondary" onclick="run247Scan()">Run 24/7 Multi-Market Scan Cycle</button>
+    <button class="secondary" id="btnAutoPilot" onclick="toggleAutoPilot()" style="border-color:var(--green);color:#6ee7b7;">Pause 15m Auto-Pilot</button>
+    <a href="/office" style="text-decoration:none;"><button style="background:linear-gradient(135deg,#7c3aed,#06b6d4);box-shadow:0 0 14px rgba(124,58,237,0.4);">Enter 3D Quant Company HQ</button></a>
+  </section>
+
+  <div class="layout-two-col">
+    <div class="card">
+      <h2>
+        <span>Hierarchical Decision Audit Stream</span>
+        <span style="font-size:0.76rem;color:var(--muted)">Selective Activation &bull; Risk Veto &bull; Rejected Strategies</span>
+      </h2>
+      <div id="decisionsContainer">Loading decisions...</div>
+    </div>
+
+    <div>
+      <div class="card" style="margin-bottom:18px;">
+        <h2><span>Dynamic Temporary Subagent Log</span></h2>
+        <div id="subagentsContainer" style="font-size:0.82rem;color:var(--muted);">No subagents spawned yet.</div>
+      </div>
+
+      <div class="card">
+        <h2><span>51-Specialist Bayesian Calibration Leaderboard</span></h2>
+        <div class="scroll-table">
+          <table>
+            <thead>
+              <tr>
+                <th>#</th>
+                <th>Specialist Agent</th>
+                <th>Team</th>
+                <th>Acc</th>
+                <th>Brier</th>
+                <th>Weight</th>
+              </tr>
+            </thead>
+            <tbody id="agentsTableBody"></tbody>
+          </table>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <script>
+    function outcomeBadge(outcome) {
+      if (outcome === "APPROVED DEMO TRADE") return `<span class="pill pill-approved">${outcome}</span>`;
+      if (outcome === "REJECTED") return `<span class="pill pill-rejected">${outcome}</span>`;
+      if (outcome === "NO TRADE") return `<span class="pill pill-notrade">${outcome}</span>`;
+      return `<span class="pill pill-wait">${outcome}</span>`;
+    }
+
+    async function refreshAll() {
+      const [stRes, decRes, agRes, subRes] = await Promise.all([
+        fetch("/api/status").then(r => r.json()),
+        fetch("/api/decisions").then(r => r.json()),
+        fetch("/api/agents").then(r => r.json()),
+        fetch("/api/subagents").then(r => r.json()),
+      ]);
+
+      document.getElementById("kpiAgents").textContent = stRes.total_logical_agents;
+      document.getElementById("kpiWatchers").textContent = stRes.tier0_continuous_watchers;
+      document.getElementById("kpiDecisions").textContent = decRes.decisions.length;
+      document.getElementById("kpiSubagents").textContent = subRes.subagents.length;
+      if (stRes.locked_demo_subaccount_name) {
+        document.getElementById("demoLockBadge").textContent =
+          `CAPITAL.COM DEMO • ${stRes.locked_demo_subaccount_name.toUpperCase()} (${stRes.locked_demo_subaccount_id}) ONLY`;
+      }
+      const apEl = document.getElementById("kpiAutoPilot");
+      const apSub = document.getElementById("kpiAutoSub");
+      const apBtn = document.getElementById("btnAutoPilot");
+      if (apEl && apSub && apBtn) {
+        const mins = Math.round((stRes.auto_interval_seconds || 900) / 60);
+        if (stRes.auto_pilot_enabled) {
+          apEl.textContent = stRes.auto_currently_scanning ? "SCANNING..." : `ON (${mins}m)`;
+          apEl.style.color = "var(--green)";
+          apSub.textContent = `Cycles: ${stRes.auto_cycles_completed || 0} • Auto Trades: ${stRes.auto_trades_executed || 0}`;
+          apBtn.textContent = `Pause ${mins}m Auto-Pilot`;
+          apBtn.style.borderColor = "var(--green)";
+          apBtn.style.color = "#6ee7b7";
+        } else {
+          apEl.textContent = "PAUSED";
+          apEl.style.color = "var(--amber)";
+          apSub.textContent = `Cycles: ${stRes.auto_cycles_completed || 0} • Manual Mode`;
+          apBtn.textContent = `Resume ${mins}m Auto-Pilot`;
+          apBtn.style.borderColor = "var(--amber)";
+          apBtn.style.color = "#fbbf24";
+        }
+      }
+
+      const decHtml = decRes.decisions.map(d => {
+        const checks = d.risk_approval?.checks_performed || {};
+        const checkChips = Object.entries(checks).map(
+          ([k, ok]) => `<div class="risk-chip ${ok ? '' : 'fail'}">${ok ? '✓' : '✗'} ${k}</div>`
+        ).join("");
+        const rec = d.demo_execution_receipt;
+        const receiptBanner = rec ? `
+          <div style="margin:8px 0;padding:8px 10px;border-radius:8px;background:rgba(16,185,129,0.10);border:1px solid rgba(16,185,129,0.35);font-size:0.78rem;">
+            <strong style="color:#6ee7b7;">Execution Receipt:</strong>
+            <code>${rec.deal_id}</code> &bull; Mode: <strong>${rec.execution_mode}</strong>
+            &bull; Sub-Account: <strong>${rec.locked_subaccount_name || 'Account google'} (${rec.locked_subaccount_id || ''})</strong>
+            &bull; Live Fill: <strong>${rec.direction} ${rec.units} u @ ${rec.entry_price}</strong> (SL ${rec.stop_loss} / TP ${rec.take_profit})
+          </div>` : "";
+        const postTradeBtn = d.demo_execution_receipt ? `
+          <div style="margin-top:10px;display:flex;gap:8px;">
+            <button class="secondary" style="padding:5px 10px;font-size:0.75rem;"
+              onclick="simulateClose('${d.demo_execution_receipt.deal_id}', ${d.take_profit || 0}, 620, 2.0)">
+              Simulate +2.0R Close (Post-Trade Calibration)
+            </button>
+            <button class="secondary" style="padding:5px 10px;font-size:0.75rem;border-color:#ef4444;color:#f87171;"
+              onclick="simulateClose('${d.demo_execution_receipt.deal_id}', ${d.stop_loss || 0}, -310, -1.0)">
+              Simulate -1.0R Stop (Post-Trade Calibration)
+            </button>
+          </div>` : "";
+
+        return `
+          <div class="decision-item">
+            <div class="decision-meta">
+              <div><strong>${d.instrument}</strong> (${d.timeframe}) &bull; <span style="color:var(--accent)">${d.direction}</span> &bull; <span style="font-size:0.78rem;color:var(--muted)">${d.market_regime}</span></div>
+              ${outcomeBadge(d.outcome)}
+            </div>
+            <div class="kv-row">
+              <div><span>Activated / Dormant</span><strong>${d.activated_agent_ids.length} active / ${d.skipped_agent_count} dormant</strong></div>
+              <div><span>Calibrated P(Edge)</span><strong>${(d.expected_probability * 100).toFixed(1)}%</strong></div>
+              <div><span>Net Expected R</span><strong>${d.expected_outcome_r >= 0 ? '+' : ''}${d.expected_outcome_r.toFixed(2)}R</strong></div>
+              <div><span>Strategy</span><strong>${d.strategy_id || 'NONE'}</strong></div>
+              <div><span>Entry / SL / TP</span><strong>${d.entry_price ?? '—'} / ${d.stop_loss ?? '—'} / ${d.take_profit ?? '—'}</strong></div>
+              <div><span>Approved Risk</span><strong>${d.max_approved_risk_pct.toFixed(2)}% (${d.position_sizing_units} u)</strong></div>
+            </div>
+            ${receiptBanner}
+            <div style="font-size:0.79rem;"><strong>Decision Rationale:</strong></div>
+            <ul class="compact">${(d.reasons_for_decision || []).map(x => `<li>${x}</li>`).join("")}</ul>
+            ${(d.rejected_alternatives && d.rejected_alternatives.length) ? `
+              <div style="font-size:0.78rem;margin-top:6px;color:var(--muted);"><strong>Rejected Strategies:</strong></div>
+              <ul class="compact">${d.rejected_alternatives.slice(0, 3).map(r => `<li><code>${r.strategy_id}</code>: ${r.reason}</li>`).join("")}</ul>
+            ` : ""}
+            ${checkChips ? `<div style="font-size:0.76rem;margin-top:8px;color:var(--muted);"><strong>Independent Risk Officer 14-Gate Status:</strong></div><div class="risk-grid">${checkChips}</div>` : ""}
+            ${postTradeBtn}
+          </div>
+        `;
+      }).join("");
+      document.getElementById("decisionsContainer").innerHTML = decHtml || "No decisions yet.";
+
+      const subHtml = subRes.subagents.slice(0, 6).map(s => `
+        <div style="padding:8px 10px;border:1px solid var(--border);border-radius:8px;margin-bottom:8px;background:var(--panel-alt);">
+          <div style="display:flex;justify-content:space-between;">
+            <strong style="color:var(--purple)">${s.task_type}</strong>
+            <span>${s.elapsed_ms.toFixed(1)} ms (${s.within_budget ? 'Within Budget' : 'TIMEOUT'})</span>
+          </div>
+          <div style="color:var(--text);margin-top:3px;">${s.summary}</div>
+        </div>
+      `).join("");
+      document.getElementById("subagentsContainer").innerHTML = subHtml || "No temporary subagents triggered.";
+
+      document.getElementById("agentsTableBody").innerHTML = agRes.agents.map(a => `
+        <tr>
+          <td>${a.agent_number}</td>
+          <td><strong>${a.agent_name}</strong></td>
+          <td style="color:var(--muted);font-size:0.72rem;">${a.team.replace('TEAM_', 'T')}</td>
+          <td>${(a.accuracy * 100).toFixed(1)}%</td>
+          <td>${a.avg_brier.toFixed(3)}</td>
+          <td style="color:var(--accent);font-weight:600;">${a.evidence_weight.toFixed(2)}x</td>
+        </tr>
+      `).join("");
+    }
+
+    async function runEvaluation() {
+      const payload = {
+        instrument: document.getElementById("selInstrument").value,
+        timeframe: document.getElementById("selTimeframe").value,
+        scenario: document.getElementById("selScenario").value,
+      };
+      await fetch("/api/evaluate", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(payload),
+      });
+      await refreshAll();
+    }
+
+    async function run247Scan() {
+      await fetch("/api/scan_24_7", { method: "POST" });
+      await refreshAll();
+    }
+
+    async function simulateClose(dealId, exitPrice, pnlUsd, rMult) {
+      await fetch("/api/post_trade", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          deal_id: dealId,
+          exit_price: exitPrice,
+          realized_pnl_usd: pnlUsd,
+          realized_r: rMult,
+        }),
+      });
+      await refreshAll();
+    }
+
+    async function toggleAutoPilot() {
+      await fetch("/api/toggle_autopilot", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({}),
+      });
+      await refreshAll();
+    }
+
+    refreshAll();
+    setInterval(refreshAll, 30000);
+  </script>
+</body>
+</html>

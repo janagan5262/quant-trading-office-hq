@@ -1,0 +1,2871 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Multi-Agent AI Forex Quantitative Intelligence Desk</title>
+  <style>
+    :root {
+      --bg: #060a12;
+      --bg-elev: #0b111e;
+      --panel: #0f1728;
+      --panel-alt: #152036;
+      --panel-hover: #1b2945;
+      --border: #213252;
+      --border-subtle: #18253f;
+      --text: #e6edf7;
+      --text-soft: #cbd5e1;
+      --muted: #8ca0bf;
+      --accent: #38bdf8;
+      --accent-strong: #0284c7;
+      --green: #10b981;
+      --green-soft: rgba(16, 185, 129, 0.14);
+      --red: #ef4444;
+      --red-soft: rgba(239, 68, 68, 0.14);
+      --amber: #f59e0b;
+      --amber-soft: rgba(245, 158, 11, 0.14);
+      --purple: #a78bfa;
+      --purple-soft: rgba(167, 139, 250, 0.14);
+      --teal: #14b8a6;
+      --slate: #64748b;
+      --mono: ui-monospace, SFMono-Regular, "SF Mono", Menlo, Consolas, "Liberation Mono", monospace;
+      --sans: -apple-system, BlinkMacSystemFont, "Segoe UI", Inter, Roboto, sans-serif;
+    }
+
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+
+    body {
+      font-family: var(--sans);
+      background: radial-gradient(circle at 15% 0%, #0d182c 0%, var(--bg) 55%);
+      color: var(--text);
+      line-height: 1.45;
+      padding: 16px 22px 42px;
+      min-height: 100vh;
+    }
+
+    .mono {
+      font-family: var(--mono);
+      font-variant-numeric: tabular-nums;
+    }
+
+    /* Top Header */
+    .desk-header {
+      background: linear-gradient(180deg, rgba(21, 32, 54, 0.88), rgba(15, 23, 40, 0.95));
+      border: 1px solid var(--border);
+      border-radius: 14px;
+      padding: 16px 20px;
+      margin-bottom: 12px;
+      box-shadow: 0 10px 30px rgba(0, 0, 0, 0.35);
+    }
+
+    .header-top {
+      display: flex;
+      justify-content: space-between;
+      align-items: flex-start;
+      flex-wrap: wrap;
+      gap: 14px;
+    }
+
+    .brand-block h1 {
+      font-size: 1.32rem;
+      font-weight: 800;
+      letter-spacing: -0.015em;
+      color: #f8fafc;
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      flex-wrap: wrap;
+    }
+
+    .live-dot {
+      width: 9px;
+      height: 9px;
+      border-radius: 50%;
+      background: var(--green);
+      box-shadow: 0 0 10px var(--green);
+      display: inline-block;
+    }
+
+    .brand-block p {
+      font-size: 0.82rem;
+      color: var(--muted);
+      margin-top: 4px;
+    }
+
+    .header-actions {
+      display: flex;
+      align-items: center;
+      flex-wrap: wrap;
+      gap: 9px;
+    }
+
+    .safeguard-badge {
+      background: rgba(16, 185, 129, 0.13);
+      border: 1px solid rgba(16, 185, 129, 0.55);
+      color: #6ee7b7;
+      padding: 6px 12px;
+      border-radius: 999px;
+      font-size: 0.74rem;
+      font-weight: 700;
+      letter-spacing: 0.03em;
+      white-space: nowrap;
+    }
+
+    .nav-link {
+      display: inline-flex;
+      align-items: center;
+      gap: 5px;
+      text-decoration: none;
+      background: var(--panel-alt);
+      border: 1px solid var(--border);
+      color: var(--accent);
+      padding: 7px 12px;
+      border-radius: 8px;
+      font-size: 0.79rem;
+      font-weight: 600;
+      transition: all 0.15s ease;
+    }
+
+    .nav-link:hover {
+      background: var(--panel-hover);
+      border-color: var(--accent);
+      color: #fff;
+    }
+
+    button {
+      font-family: var(--sans);
+      cursor: pointer;
+      border: none;
+      border-radius: 8px;
+      padding: 8px 14px;
+      font-size: 0.81rem;
+      font-weight: 700;
+      color: #fff;
+      background: linear-gradient(135deg, #0284c7, #2563eb);
+      transition: transform 0.1s ease, opacity 0.15s ease, box-shadow 0.15s ease;
+    }
+
+    button:hover:not(:disabled) {
+      opacity: 0.93;
+      box-shadow: 0 0 14px rgba(56, 189, 248, 0.28);
+    }
+
+    button:active:not(:disabled) {
+      transform: translateY(1px);
+    }
+
+    button:disabled {
+      opacity: 0.55;
+      cursor: not-allowed;
+    }
+
+    button.btn-secondary {
+      background: var(--panel-alt);
+      border: 1px solid var(--border);
+      color: var(--text-soft);
+      font-weight: 600;
+    }
+
+    button.btn-secondary:hover:not(:disabled) {
+      border-color: var(--accent);
+      color: #fff;
+    }
+
+    button.btn-sm {
+      padding: 4px 9px;
+      font-size: 0.73rem;
+      border-radius: 6px;
+    }
+
+    button.btn-green { background: linear-gradient(135deg, #059669, #10b981); }
+    button.btn-red { background: linear-gradient(135deg, #dc2626, #ef4444); }
+    button.btn-amber { background: linear-gradient(135deg, #d97706, #f59e0b); color: #080c14; }
+
+    /* Global Macro Strip */
+    .macro-strip {
+      margin-top: 13px;
+      padding-top: 12px;
+      border-top: 1px solid var(--border-subtle);
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      flex-wrap: wrap;
+      gap: 10px;
+    }
+
+    .macro-tickers {
+      display: flex;
+      align-items: center;
+      flex-wrap: wrap;
+      gap: 8px;
+    }
+
+    .macro-chip {
+      background: rgba(8, 13, 24, 0.75);
+      border: 1px solid var(--border-subtle);
+      border-radius: 7px;
+      padding: 5px 10px;
+      display: inline-flex;
+      align-items: center;
+      gap: 7px;
+      font-size: 0.77rem;
+    }
+
+    .macro-chip .k {
+      color: var(--muted);
+      font-weight: 600;
+      text-transform: uppercase;
+      font-size: 0.7rem;
+      letter-spacing: 0.04em;
+    }
+
+    .macro-chip .v {
+      font-family: var(--mono);
+      font-weight: 700;
+      color: var(--text);
+    }
+
+    .scan-meta {
+      font-size: 0.75rem;
+      color: var(--muted);
+      font-family: var(--mono);
+    }
+
+    /* Tabs */
+    .tab-bar {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 8px;
+      margin-bottom: 16px;
+      background: var(--panel);
+      border: 1px solid var(--border);
+      border-radius: 12px;
+      padding: 7px;
+    }
+
+    .tab-btn {
+      background: transparent;
+      color: var(--muted);
+      border: 1px solid transparent;
+      padding: 9px 15px;
+      border-radius: 8px;
+      font-size: 0.82rem;
+      font-weight: 700;
+      display: inline-flex;
+      align-items: center;
+      gap: 8px;
+      box-shadow: none;
+    }
+
+    .tab-btn:hover:not(.active) {
+      background: var(--panel-alt);
+      color: var(--text);
+      box-shadow: none;
+    }
+
+    .tab-btn.active {
+      background: linear-gradient(135deg, rgba(2, 132, 199, 0.25), rgba(37, 99, 235, 0.28));
+      border-color: var(--accent);
+      color: #fff;
+    }
+
+    .tab-count {
+      background: rgba(56, 189, 248, 0.16);
+      color: var(--accent);
+      padding: 1px 7px;
+      border-radius: 999px;
+      font-size: 0.7rem;
+      font-family: var(--mono);
+    }
+
+    .tab-pane { display: none; }
+    .tab-pane.active { display: block; }
+
+    /* Cards & Grids */
+    .card {
+      background: var(--panel);
+      border: 1px solid var(--border);
+      border-radius: 12px;
+      padding: 16px;
+      margin-bottom: 16px;
+    }
+
+    .card-header {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      flex-wrap: wrap;
+      gap: 10px;
+      margin-bottom: 12px;
+      padding-bottom: 9px;
+      border-bottom: 1px solid var(--border-subtle);
+    }
+
+    .card-title {
+      font-size: 0.94rem;
+      font-weight: 700;
+      color: #f1f5f9;
+      display: flex;
+      align-items: center;
+      gap: 8px;
+    }
+
+    .card-sub {
+      font-size: 0.75rem;
+      color: var(--muted);
+    }
+
+    .grid-desk-top {
+      display: grid;
+      grid-template-columns: 1fr 1.45fr;
+      gap: 16px;
+    }
+
+    .grid-desk-mid {
+      display: grid;
+      grid-template-columns: 1.48fr 1fr;
+      gap: 16px;
+    }
+
+    .grid-3 {
+      display: grid;
+      grid-template-columns: repeat(3, 1fr);
+      gap: 14px;
+      margin-bottom: 16px;
+    }
+
+    .grid-2 {
+      display: grid;
+      grid-template-columns: repeat(2, 1fr);
+      gap: 16px;
+    }
+
+    .agents-grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fill, minmax(285px, 1fr));
+      gap: 12px;
+    }
+
+    @media (max-width: 1280px) {
+      .grid-desk-top, .grid-desk-mid, .grid-3, .grid-2 {
+        grid-template-columns: 1fr;
+      }
+    }
+
+    /* Badges & Pills */
+    .pill {
+      display: inline-flex;
+      align-items: center;
+      padding: 2px 8px;
+      border-radius: 999px;
+      font-size: 0.7rem;
+      font-weight: 700;
+      letter-spacing: 0.03em;
+      white-space: nowrap;
+    }
+
+    .pill-green { background: var(--green-soft); color: #34d399; border: 1px solid rgba(16, 185, 129, 0.4); }
+    .pill-red { background: var(--red-soft); color: #f87171; border: 1px solid rgba(239, 68, 68, 0.4); }
+    .pill-amber { background: var(--amber-soft); color: #fbbf24; border: 1px solid rgba(245, 158, 11, 0.4); }
+    .pill-blue { background: rgba(56, 189, 248, 0.14); color: #7dd3fc; border: 1px solid rgba(56, 189, 248, 0.4); }
+    .pill-purple { background: var(--purple-soft); color: #c4b5fd; border: 1px solid rgba(167, 139, 250, 0.4); }
+    .pill-slate { background: rgba(100, 116, 139, 0.2); color: #cbd5e1; border: 1px solid rgba(100, 116, 139, 0.4); }
+
+    /* Currency Strength Heatmap */
+    .cs-row {
+      padding: 9px 10px;
+      border-radius: 9px;
+      background: rgba(11, 17, 30, 0.65);
+      border: 1px solid var(--border-subtle);
+      margin-bottom: 8px;
+    }
+
+    .cs-row:last-child { margin-bottom: 0; }
+
+    .cs-top {
+      display: grid;
+      grid-template-columns: 58px 1fr 62px;
+      align-items: center;
+      gap: 10px;
+    }
+
+    .cs-ccy {
+      display: flex;
+      align-items: center;
+      gap: 6px;
+      font-weight: 800;
+      font-size: 0.85rem;
+    }
+
+    .cs-rank {
+      font-size: 0.69rem;
+      color: var(--muted);
+      font-family: var(--mono);
+    }
+
+    .diverging-track {
+      position: relative;
+      height: 12px;
+      background: #080d18;
+      border-radius: 6px;
+      border: 1px solid var(--border-subtle);
+      overflow: hidden;
+    }
+
+    .diverging-zero {
+      position: absolute;
+      left: 50%;
+      top: 0;
+      bottom: 0;
+      width: 1px;
+      background: #475569;
+      z-index: 2;
+    }
+
+    .diverging-fill {
+      position: absolute;
+      top: 1px;
+      bottom: 1px;
+      border-radius: 4px;
+    }
+
+    .cs-subscores {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 5px;
+      margin-top: 6px;
+    }
+
+    .sub-pill {
+      font-size: 0.67rem;
+      font-family: var(--mono);
+      padding: 1px 6px;
+      border-radius: 4px;
+      background: var(--panel-alt);
+      color: var(--muted);
+      border: 1px solid rgba(33, 50, 82, 0.7);
+    }
+
+    .cs-expl {
+      font-size: 0.71rem;
+      color: var(--muted);
+      margin-top: 4px;
+    }
+
+    /* Tables */
+    .table-wrap {
+      overflow-x: auto;
+    }
+
+    table {
+      width: 100%;
+      border-collapse: collapse;
+      font-size: 0.79rem;
+    }
+
+    th {
+      text-align: left;
+      padding: 8px 9px;
+      color: var(--muted);
+      font-size: 0.69rem;
+      text-transform: uppercase;
+      letter-spacing: 0.04em;
+      border-bottom: 1px solid var(--border);
+      white-space: nowrap;
+    }
+
+    td {
+      padding: 9px 9px;
+      border-bottom: 1px solid var(--border-subtle);
+      vertical-align: middle;
+    }
+
+    tr.clickable-row {
+      cursor: pointer;
+      transition: background 0.12s ease;
+    }
+
+    tr.clickable-row:hover {
+      background: rgba(56, 189, 248, 0.08);
+    }
+
+    tr.clickable-row.selected-row {
+      background: rgba(56, 189, 248, 0.15);
+      box-shadow: inset 3px 0 0 var(--accent);
+    }
+
+    /* Pair Selector Strip & Chart */
+    .pair-pills-bar {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 6px;
+      margin-bottom: 10px;
+    }
+
+    .pair-pill-btn {
+      background: var(--bg-elev);
+      border: 1px solid var(--border-subtle);
+      color: var(--muted);
+      padding: 5px 10px;
+      border-radius: 7px;
+      font-size: 0.75rem;
+      font-weight: 700;
+      font-family: var(--mono);
+    }
+
+    .pair-pill-btn.active {
+      background: rgba(56, 189, 248, 0.18);
+      border-color: var(--accent);
+      color: #fff;
+    }
+
+    .chart-toolbar {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      flex-wrap: wrap;
+      gap: 10px;
+      padding: 9px 12px;
+      background: var(--bg-elev);
+      border: 1px solid var(--border-subtle);
+      border-radius: 9px;
+      margin-bottom: 8px;
+    }
+
+    .quote-box {
+      display: flex;
+      align-items: center;
+      flex-wrap: wrap;
+      gap: 12px;
+    }
+
+    .quote-pair {
+      font-size: 1.05rem;
+      font-weight: 800;
+      color: #fff;
+      font-family: var(--mono);
+    }
+
+    .tf-group {
+      display: inline-flex;
+      gap: 4px;
+      background: #060a12;
+      padding: 3px;
+      border-radius: 8px;
+      border: 1px solid var(--border-subtle);
+    }
+
+    .tf-btn {
+      background: transparent;
+      color: var(--muted);
+      padding: 4px 10px;
+      font-size: 0.75rem;
+      font-family: var(--mono);
+      border-radius: 6px;
+    }
+
+    .tf-btn.active {
+      background: var(--accent-strong);
+      color: #fff;
+    }
+
+    .chart-ohlc-bar {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      flex-wrap: wrap;
+      gap: 8px;
+      font-size: 0.73rem;
+      font-family: var(--mono);
+      color: var(--muted);
+      margin-bottom: 6px;
+      min-height: 20px;
+    }
+
+    .chart-legend {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 10px;
+      font-size: 0.7rem;
+      font-family: var(--sans);
+    }
+
+    .legend-dot {
+      display: inline-block;
+      width: 9px;
+      height: 3px;
+      vertical-align: middle;
+      margin-right: 4px;
+      border-radius: 2px;
+    }
+
+    .canvas-container {
+      position: relative;
+      width: 100%;
+      height: 410px;
+      background: #070b14;
+      border: 1px solid var(--border-subtle);
+      border-radius: 10px;
+      overflow: hidden;
+    }
+
+    #fxCandleCanvas {
+      width: 100%;
+      height: 100%;
+      display: block;
+      cursor: crosshair;
+    }
+
+    /* Multi-Horizon Forecast Matrix */
+    .horizon-card {
+      background: var(--bg-elev);
+      border: 1px solid var(--border-subtle);
+      border-radius: 9px;
+      padding: 10px 12px;
+      margin-bottom: 9px;
+    }
+
+    .horizon-card:last-child { margin-bottom: 0; }
+
+    .horizon-head {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      gap: 8px;
+      margin-bottom: 6px;
+    }
+
+    .prob-stack {
+      display: flex;
+      height: 11px;
+      border-radius: 6px;
+      overflow: hidden;
+      background: #1e293b;
+      margin-bottom: 5px;
+    }
+
+    .prob-seg-bull { background: var(--green); }
+    .prob-seg-neut { background: var(--slate); }
+    .prob-seg-bear { background: var(--red); }
+
+    .prob-labels {
+      display: flex;
+      justify-content: space-between;
+      font-size: 0.7rem;
+      font-family: var(--mono);
+      margin-bottom: 6px;
+    }
+
+    .horizon-meta {
+      font-size: 0.72rem;
+      color: var(--muted);
+      display: grid;
+      gap: 3px;
+    }
+
+    /* Disagreement & Evidence */
+    .meter-track {
+      height: 10px;
+      background: #080d18;
+      border-radius: 999px;
+      border: 1px solid var(--border-subtle);
+      overflow: hidden;
+      margin: 6px 0;
+    }
+
+    .meter-fill {
+      height: 100%;
+      border-radius: 999px;
+    }
+
+    .evidence-list {
+      list-style: none;
+      font-size: 0.77rem;
+      display: grid;
+      gap: 5px;
+    }
+
+    .evidence-list li {
+      padding: 5px 8px;
+      border-radius: 6px;
+      background: rgba(11, 17, 30, 0.6);
+      border-left: 3px solid var(--border);
+    }
+
+    .evidence-list.bull li { border-left-color: var(--green); }
+    .evidence-list.bear li { border-left-color: var(--amber); }
+
+    /* Agent Cards */
+    .agent-card {
+      background: var(--bg-elev);
+      border: 1px solid var(--border-subtle);
+      border-radius: 10px;
+      padding: 11px 13px;
+      display: flex;
+      flex-direction: column;
+      gap: 6px;
+    }
+
+    .agent-top {
+      display: flex;
+      justify-content: space-between;
+      align-items: flex-start;
+      gap: 8px;
+    }
+
+    .agent-name {
+      font-size: 0.81rem;
+      font-weight: 700;
+      color: #f1f5f9;
+    }
+
+    .agent-summary {
+      font-size: 0.74rem;
+      color: var(--muted);
+      line-height: 1.4;
+    }
+
+    /* KPI Strip */
+    .kpi-grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(168px, 1fr));
+      gap: 11px;
+      margin-bottom: 16px;
+    }
+
+    .kpi-card {
+      background: var(--panel);
+      border: 1px solid var(--border);
+      border-radius: 11px;
+      padding: 12px 14px;
+    }
+
+    .kpi-card .k {
+      font-size: 0.69rem;
+      text-transform: uppercase;
+      letter-spacing: 0.05em;
+      color: var(--muted);
+      font-weight: 600;
+    }
+
+    .kpi-card .v {
+      font-size: 1.32rem;
+      font-weight: 800;
+      font-family: var(--mono);
+      margin-top: 4px;
+      color: var(--accent);
+    }
+
+    .kpi-card .s {
+      font-size: 0.72rem;
+      color: var(--muted);
+      margin-top: 2px;
+    }
+
+    /* Alert Banner */
+    .circuit-banner {
+      padding: 11px 16px;
+      border-radius: 10px;
+      margin-bottom: 14px;
+      font-size: 0.81rem;
+      font-weight: 700;
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      flex-wrap: wrap;
+      gap: 10px;
+    }
+
+    .circuit-ok {
+      background: rgba(16, 185, 129, 0.11);
+      border: 1px solid rgba(16, 185, 129, 0.45);
+      color: #6ee7b7;
+    }
+
+    .circuit-halt {
+      background: rgba(239, 68, 68, 0.16);
+      border: 1px solid var(--red);
+      color: #fca5a5;
+    }
+
+    /* Risk Config Form */
+    .risk-form-grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(150px, 1fr));
+      gap: 10px;
+      align-items: end;
+    }
+
+    .form-field label {
+      display: block;
+      font-size: 0.7rem;
+      color: var(--muted);
+      text-transform: uppercase;
+      letter-spacing: 0.04em;
+      margin-bottom: 4px;
+      font-weight: 600;
+    }
+
+    .form-field input {
+      width: 100%;
+      background: var(--bg-elev);
+      border: 1px solid var(--border);
+      color: var(--text);
+      padding: 7px 10px;
+      border-radius: 7px;
+      font-family: var(--mono);
+      font-size: 0.82rem;
+    }
+
+    .form-field input:focus {
+      outline: none;
+      border-color: var(--accent);
+    }
+
+    /* Setup Cards */
+    .setup-card {
+      background: var(--bg-elev);
+      border: 1px solid var(--border);
+      border-radius: 11px;
+      padding: 14px 16px;
+      margin-bottom: 12px;
+    }
+
+    .setup-levels-grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(145px, 1fr));
+      gap: 8px;
+      margin: 10px 0;
+      padding: 10px;
+      background: rgba(6, 10, 18, 0.65);
+      border-radius: 8px;
+      border: 1px solid var(--border-subtle);
+    }
+
+    .lvl-item .lk { font-size: 0.68rem; color: var(--muted); text-transform: uppercase; }
+    .lvl-item .lv { font-size: 0.85rem; font-weight: 700; font-family: var(--mono); margin-top: 2px; }
+
+    .risk-checks-row {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 6px;
+      margin-top: 10px;
+      padding-top: 9px;
+      border-top: 1px dashed var(--border-subtle);
+    }
+
+    /* Report Sections */
+    .report-nav {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 6px;
+      margin-bottom: 12px;
+    }
+
+    .report-sec-card {
+      background: var(--bg-elev);
+      border: 1px solid var(--border-subtle);
+      border-radius: 9px;
+      padding: 12px 15px;
+      margin-bottom: 10px;
+    }
+
+    .report-sec-card h3 {
+      font-size: 0.86rem;
+      color: var(--accent);
+      margin-bottom: 6px;
+      text-transform: uppercase;
+      letter-spacing: 0.03em;
+    }
+
+    .report-pre {
+      white-space: pre-wrap;
+      font-family: var(--mono);
+      font-size: 0.77rem;
+      background: #060a12;
+      padding: 14px;
+      border-radius: 9px;
+      border: 1px solid var(--border-subtle);
+      color: var(--text-soft);
+      max-height: 540px;
+      overflow-y: auto;
+    }
+
+    /* Toast */
+    #toastBox {
+      position: fixed;
+      bottom: 20px;
+      right: 22px;
+      z-index: 9999;
+      display: flex;
+      flex-direction: column;
+      gap: 8px;
+    }
+
+    .toast {
+      background: #132038;
+      border: 1px solid var(--accent);
+      color: #f8fafc;
+      padding: 10px 15px;
+      border-radius: 9px;
+      font-size: 0.8rem;
+      font-weight: 600;
+      box-shadow: 0 10px 25px rgba(0, 0, 0, 0.5);
+    }
+
+    .text-green { color: #34d399; }
+    .text-red { color: #f87171; }
+    .text-amber { color: #fbbf24; }
+    .text-accent { color: var(--accent); }
+    .text-muted { color: var(--muted); }
+  </style>
+</head>
+<body>
+
+  <!-- TOP NAVIGATION & STATUS HEADER -->
+  <header class="desk-header">
+    <div class="header-top">
+      <div class="brand-block">
+        <h1>
+          <span class="live-dot" id="liveStatusDot"></span>
+          Multi-Agent AI Forex Quantitative Intelligence Desk
+        </h1>
+        <p>8 G10 Currencies &bull; 11 Pairs &bull; 12 Specialist Agents &bull; Calibrated Multi-Horizon Forecasting</p>
+      </div>
+      <div class="header-actions">
+        <span class="safeguard-badge" id="headerSafeguardBadge">
+          PAPER TRADING SAFEGUARD ACTIVE (0.25%&ndash;0.50% Risk &bull; No Martingale)
+        </span>
+        <a href="/" class="nav-link">51-Agent Multi-Asset Control Center</a>
+        <a href="/office" class="nav-link">3D Quant Company HQ</a>
+        <button id="btnRunScan" onclick="runFullDailyScan()">
+          Run Full 14-Step Daily Research Scan
+        </button>
+      </div>
+    </div>
+
+    <div class="macro-strip">
+      <div class="macro-tickers" id="globalMacroStrip">
+        <div class="macro-chip"><span class="k">Loading Global Macro Context...</span></div>
+      </div>
+      <div class="scan-meta" id="scanTimestampLabel">Initializing desk telemetry...</div>
+    </div>
+  </header>
+
+  <!-- MULTI-TAB INSTITUTIONAL WORKSPACE BAR -->
+  <nav class="tab-bar" role="tablist">
+    <button class="tab-btn active" data-tab="tab-desk" onclick="switchTab('tab-desk')">
+      1. Live Trading Desk &amp; Multi-TF Forecasting
+      <span class="tab-count" id="badgePairsCount">11 Pairs</span>
+    </button>
+    <button class="tab-btn" data-tab="tab-setups" onclick="switchTab('tab-setups')">
+      2. Trade Setups, Paper Ledger &amp; Risk Controls
+      <span class="tab-count" id="badgeSetupsCount">0</span>
+    </button>
+    <button class="tab-btn" data-tab="tab-perf" onclick="switchTab('tab-perf')">
+      3. Performance, Walk-Forward, Monte Carlo &amp; Learning
+      <span class="tab-count" id="badgeTradesCount">0 Trades</span>
+    </button>
+    <button class="tab-btn" data-tab="tab-macro" onclick="switchTab('tab-macro')">
+      4. Macro Calendar, News, Daily Report (A&ndash;J) &amp; Data Health
+      <span class="tab-count" id="badgeEventsCount">A&ndash;J</span>
+    </button>
+  </nav>
+
+  <!-- ===================================================================== -->
+  <!-- TAB 1: LIVE TRADING DESK & MULTI-TF FORECASTING                       -->
+  <!-- ===================================================================== -->
+  <section id="tab-desk" class="tab-pane active">
+    <div class="grid-desk-top">
+      <!-- Panel 1: 8-Currency Strength Heatmap -->
+      <div class="card">
+        <div class="card-header">
+          <div>
+            <div class="card-title">Live 8-Currency Strength Heatmap (G10)</div>
+            <div class="card-sub">Composite index (-100 to +100) across Momentum, Carry, Central Bank, Commodities &amp; COT</div>
+          </div>
+          <span class="pill pill-blue">8 Currencies</span>
+        </div>
+        <div id="currencyStrengthContainer"></div>
+      </div>
+
+      <!-- Panel 2: Interactive 11-Pair Rankings Table -->
+      <div class="card">
+        <div class="card-header">
+          <div>
+            <div class="card-title">Interactive 11-Pair Opportunity &amp; Regime Rankings</div>
+            <div class="card-sub">Click any pair row to inspect multi-timeframe candles, calibrated horizons &amp; 12 specialist agents</div>
+          </div>
+          <span class="pill pill-purple" id="activePairPillIndicator">Selected: EUR/USD</span>
+        </div>
+        <div class="table-wrap">
+          <table>
+            <thead>
+              <tr>
+                <th>#</th>
+                <th>Pair</th>
+                <th>Regime</th>
+                <th>1H Prob</th>
+                <th>4H Prob</th>
+                <th>1D Prob</th>
+                <th>Spread</th>
+                <th>Disagree</th>
+                <th>Score / Conf</th>
+                <th>Action</th>
+              </tr>
+            </thead>
+            <tbody id="pairRankingsTbody"></tbody>
+          </table>
+        </div>
+      </div>
+    </div>
+
+    <!-- Middle Row: Interactive Canvas Candlestick Chart + Multi-Horizon Matrix -->
+    <div class="grid-desk-mid">
+      <!-- Panel 3: HTML5 Canvas Multi-TF Candlestick Chart -->
+      <div class="card">
+        <div class="card-header">
+          <div>
+            <div class="card-title">Multi-Timeframe OHLC Candlestick, EMA &amp; Setup Structure</div>
+            <div class="card-sub">EMA20 / EMA50 overlays, Support &amp; Resistance, Proposed Entry Zone / SL / TP bands &amp; OTC Tick Volume</div>
+          </div>
+          <div class="tf-group" id="timeframeButtons">
+            <button class="tf-btn active" data-tf="H1" onclick="selectTimeframe('H1')">H1</button>
+            <button class="tf-btn" data-tf="H4" onclick="selectTimeframe('H4')">H4</button>
+            <button class="tf-btn" data-tf="D1" onclick="selectTimeframe('D1')">D1</button>
+            <button class="tf-btn" data-tf="W1" onclick="selectTimeframe('W1')">W1</button>
+          </div>
+        </div>
+
+        <div class="pair-pills-bar" id="quickPairSelectorBar"></div>
+
+        <div class="chart-toolbar" id="chartQuoteToolbar"></div>
+
+        <div class="chart-ohlc-bar">
+          <div id="chartHoverReadout">Hover crosshair over chart candles to inspect exact OHLCV &amp; EMA telemetry</div>
+          <div class="chart-legend">
+            <span><i class="legend-dot" style="background:#38bdf8"></i>EMA 20</span>
+            <span><i class="legend-dot" style="background:#f59e0b"></i>EMA 50</span>
+            <span><i class="legend-dot" style="background:#14b8a6"></i>Support</span>
+            <span><i class="legend-dot" style="background:#fb923c"></i>Resistance</span>
+            <span><i class="legend-dot" style="background:#10b981"></i>TP / Entry</span>
+            <span><i class="legend-dot" style="background:#ef4444"></i>Stop Loss</span>
+          </div>
+        </div>
+
+        <div class="canvas-container">
+          <canvas id="fxCandleCanvas"></canvas>
+        </div>
+      </div>
+
+      <!-- Panel 4: Multi-Horizon Probability Matrix (1H, 4H, 1D, 1W) -->
+      <div class="card">
+        <div class="card-header">
+          <div>
+            <div class="card-title">Calibrated Multi-Horizon Probability Matrix</div>
+            <div class="card-sub" id="horizonPairSub">Bullish / Neutral / Bearish distribution (100% sum), volatility &amp; invalidation</div>
+          </div>
+          <span class="pill pill-green">1H &bull; 4H &bull; 1D &bull; 1W</span>
+        </div>
+        <div id="multiHorizonContainer"></div>
+      </div>
+    </div>
+
+    <!-- Statistical Candle Research + Quant Walk-Forward + OTC vs CME Futures Volume + Disagreement -->
+    <div class="grid-3">
+      <!-- Statistical Candle Research Card -->
+      <div class="card" style="margin-bottom:0">
+        <div class="card-header">
+          <div>
+            <div class="card-title">Statistical Candlestick Hypothesis Test</div>
+            <div class="card-sub">Out-of-sample pattern expectancy, t-stat &amp; p-value filter</div>
+          </div>
+          <span id="candleValidatedBadge" class="pill pill-slate">--</span>
+        </div>
+        <div id="candleResearchBody"></div>
+      </div>
+
+      <!-- Quant Walk-Forward & OTC Tick Vol vs CME Futures Vol -->
+      <div class="card" style="margin-bottom:0">
+        <div class="card-header">
+          <div>
+            <div class="card-title">OTC Tick Volume vs CME FX Futures &amp; Backtest</div>
+            <div class="card-sub">Decentralized spot tick flow vs centralized CME futures &amp; OOS strategy</div>
+          </div>
+          <span class="pill pill-blue" id="quantStrategyBadge">OOS</span>
+        </div>
+        <div id="otcVsCmeAndQuantBody"></div>
+      </div>
+
+      <!-- Disagreement Meter & Pillar Evidence -->
+      <div class="card" style="margin-bottom:0">
+        <div class="card-header">
+          <div>
+            <div class="card-title">Consensus Disagreement &amp; Pillar Alignment</div>
+            <div class="card-sub">Independent pillar count &amp; bull/bear thesis synthesis</div>
+          </div>
+          <span class="pill pill-amber" id="disagreementPctBadge">--</span>
+        </div>
+        <div id="disagreementAndEvidenceBody"></div>
+      </div>
+    </div>
+
+    <!-- 12 Specialist Agent Opinions -->
+    <div class="card">
+      <div class="card-header">
+        <div>
+          <div class="card-title" id="agentsSectionTitle">12 Specialist Agent Opinions</div>
+          <div class="card-sub">Independent directional scores (-1.00 to +1.00), calibrated confidence &amp; domain rationales</div>
+        </div>
+        <span class="pill pill-blue" id="agentCountBadge">12 Agents</span>
+      </div>
+      <div class="agents-grid" id="agentOpinionsGrid"></div>
+    </div>
+  </section>
+
+  <!-- ===================================================================== -->
+  <!-- TAB 2: TRADE SETUPS, PAPER-TRADING LEDGER & STRICT RISK CONTROLS      -->
+  <!-- ===================================================================== -->
+  <section id="tab-setups" class="tab-pane">
+    <div id="circuitBreakerBanner"></div>
+
+    <div class="kpi-grid" id="paperAccountKpiGrid"></div>
+
+    <!-- Configurable Risk Safeguards Form -->
+    <div class="card">
+      <div class="card-header">
+        <div>
+          <div class="card-title">Institutional Risk Management &amp; Circuit-Breaker Safeguards</div>
+          <div class="card-sub">Adjust bounded risk parameters (0.25%&ndash;0.50% risk/trade recommended). Hard safety invariants remain permanently locked.</div>
+        </div>
+        <div style="display:flex; gap:6px; flex-wrap:wrap">
+          <span class="pill pill-green">Paper Trading Only &check;</span>
+          <span class="pill pill-green">No Martingale &check;</span>
+          <span class="pill pill-green">No Averaging Down &check;</span>
+        </div>
+      </div>
+      <form id="riskConfigForm" onsubmit="submitRiskConfig(event)">
+        <div class="risk-form-grid">
+          <div class="form-field">
+            <label for="inpRiskPerTrade">Risk / Trade (%) [0.25&ndash;0.50]</label>
+            <input type="number" id="inpRiskPerTrade" step="0.05" min="0.05" max="1.00" value="0.35" required />
+          </div>
+          <div class="form-field">
+            <label for="inpMaxDailyLoss">Max Daily Loss (%)</label>
+            <input type="number" id="inpMaxDailyLoss" step="0.1" min="0.5" max="10.0" value="2.0" required />
+          </div>
+          <div class="form-field">
+            <label for="inpMaxWeeklyLoss">Max Weekly Loss (%)</label>
+            <input type="number" id="inpMaxWeeklyLoss" step="0.25" min="1.0" max="15.0" value="4.0" required />
+          </div>
+          <div class="form-field">
+            <label for="inpMaxDrawdown">Max Drawdown Halt (%)</label>
+            <input type="number" id="inpMaxDrawdown" step="0.5" min="2.0" max="20.0" value="6.0" required />
+          </div>
+          <div class="form-field">
+            <label for="inpMinRR">Min R:R Ratio</label>
+            <input type="number" id="inpMinRR" step="0.1" min="1.2" max="5.0" value="1.6" required />
+          </div>
+          <div class="form-field">
+            <label for="inpMaxCorr">Max Correlated Pos.</label>
+            <input type="number" id="inpMaxCorr" step="1" min="1" max="6" value="2" required />
+          </div>
+          <div class="form-field">
+            <label for="inpMaxConsecLoss">Max Consec. Losses</label>
+            <input type="number" id="inpMaxConsecLoss" step="1" min="2" max="10" value="4" required />
+          </div>
+          <div>
+            <button type="submit" id="btnSaveRisk" style="width:100%">Update Risk Safeguards</button>
+          </div>
+        </div>
+      </form>
+    </div>
+
+    <!-- Proposed Trade Setups -->
+    <div class="card">
+      <div class="card-header">
+        <div>
+          <div class="card-title">Proposed Institutional Trade Setups &amp; Risk-Manager Veto Audit</div>
+          <div class="card-sub">Complete Section-5 specification: Entry Zone, Mandatory SL, TP1/TP2, Position Sizing, Bull/Bear Evidence, Invalidation &amp; Risk Checks</div>
+        </div>
+        <div class="tf-group" id="setupFilterGroup">
+          <button type="button" class="tf-btn active" data-filter="ALL" onclick="setSetupFilter('ALL')">All</button>
+          <button type="button" class="tf-btn" data-filter="ACTIONABLE" onclick="setSetupFilter('ACTIONABLE')">BUY &amp; SELL</button>
+          <button type="button" class="tf-btn" data-filter="WAIT" onclick="setSetupFilter('WAIT')">WAIT &amp; NO TRADE</button>
+        </div>
+      </div>
+      <div id="tradeSetupsContainer"></div>
+    </div>
+
+    <!-- Open & Closed Paper Trades -->
+    <div class="grid-2">
+      <div class="card">
+        <div class="card-header">
+          <div>
+            <div class="card-title">Open Simulated Paper Positions</div>
+            <div class="card-sub">Close @ Market or simulate TP / SL execution to trigger post-trade learning</div>
+          </div>
+          <span class="pill pill-blue" id="openTradesCountBadge">0 Open</span>
+        </div>
+        <div class="table-wrap">
+          <table>
+            <thead>
+              <tr>
+                <th>Trade ID</th>
+                <th>Pair</th>
+                <th>Side / Units</th>
+                <th>Entry / Mid</th>
+                <th>SL / TP</th>
+                <th>Unreal. PnL</th>
+                <th>Paper Execution</th>
+              </tr>
+            </thead>
+            <tbody id="openTradesTbody"></tbody>
+          </table>
+        </div>
+      </div>
+
+      <div class="card">
+        <div class="card-header">
+          <div>
+            <div class="card-title">Closed Paper-Trade Ledger &amp; Post-Mortem</div>
+            <div class="card-sub">Audited R-multiples, realized PnL &amp; post-trade attribution</div>
+          </div>
+          <span class="pill pill-slate" id="closedTradesCountBadge">0 Closed</span>
+        </div>
+        <div class="table-wrap">
+          <table>
+            <thead>
+              <tr>
+                <th>ID</th>
+                <th>Pair</th>
+                <th>Side</th>
+                <th>Entry &rarr; Exit</th>
+                <th>PnL ($)</th>
+                <th>R-Mult</th>
+                <th>Outcome / Note</th>
+              </tr>
+            </thead>
+            <tbody id="closedTradesTbody"></tbody>
+          </table>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <!-- ===================================================================== -->
+  <!-- TAB 3: PERFORMANCE ANALYTICS, WALK-FORWARD, MONTE CARLO & LEARNING    -->
+  <!-- ===================================================================== -->
+  <section id="tab-perf" class="tab-pane">
+    <div class="kpi-grid" id="perfKpiGrid"></div>
+
+    <div class="grid-2">
+      <div class="card">
+        <div class="card-header">
+          <div class="card-title">1. Performance Sliced By Currency Pair</div>
+          <span class="pill pill-blue">Pair Attribution</span>
+        </div>
+        <div class="table-wrap" id="sliceByPairWrap"></div>
+      </div>
+
+      <div class="card">
+        <div class="card-header">
+          <div class="card-title">2. Performance Sliced By Timeframe</div>
+          <span class="pill pill-blue">Horizon Attribution</span>
+        </div>
+        <div class="table-wrap" id="sliceByTimeframeWrap"></div>
+      </div>
+
+      <div class="card">
+        <div class="card-header">
+          <div class="card-title">3. Performance Sliced By Strategy</div>
+          <span class="pill pill-purple">Strategy Alpha</span>
+        </div>
+        <div class="table-wrap" id="sliceByStrategyWrap"></div>
+      </div>
+
+      <div class="card">
+        <div class="card-header">
+          <div class="card-title">4. Performance Sliced By Market Regime</div>
+          <span class="pill pill-amber">Regime Conditioning</span>
+        </div>
+        <div class="table-wrap" id="sliceByRegimeWrap"></div>
+      </div>
+    </div>
+
+    <div class="card">
+      <div class="card-header">
+        <div>
+          <div class="card-title">5. Performance During High-Impact News Events vs Normal Liquidity</div>
+          <div class="card-sub">Evaluates event-window slippage, volatility expansion &amp; stand-aside filter efficacy</div>
+        </div>
+        <span class="pill pill-amber">Event Risk Slice</span>
+      </div>
+      <div class="table-wrap" id="sliceDuringNewsWrap"></div>
+    </div>
+
+    <div class="card">
+      <div class="card-header">
+        <div>
+          <div class="card-title">Validated Self-Learning Governance Log (PENDING_VALIDATION Proposals)</div>
+          <div class="card-sub">Lessons extracted from losing paper trades &amp; Brier calibration drift &mdash; live model weights are NEVER auto-mutated without OOS validation</div>
+        </div>
+        <span class="pill pill-amber">AUTO-MUTATION LOCKED &check;</span>
+      </div>
+      <div id="learningProposalsWrap"></div>
+    </div>
+  </section>
+
+  <!-- ===================================================================== -->
+  <!-- TAB 4: MACRO CALENDAR, NEWS, DAILY REPORT (A-J) & DATA HEALTH         -->
+  <!-- ===================================================================== -->
+  <section id="tab-macro" class="tab-pane">
+    <div class="grid-2">
+      <!-- Economic Calendar -->
+      <div class="card">
+        <div class="card-header">
+          <div>
+            <div class="card-title">Upcoming G10 Economic Calendar &amp; Central Bank Watch</div>
+            <div class="card-sub">Countdown timers, consensus forecasts, prior prints &amp; standardized surprise Z-scores</div>
+          </div>
+          <span class="pill pill-red" id="highImpactCountPill">Macro Releases</span>
+        </div>
+        <div class="table-wrap">
+          <table>
+            <thead>
+              <tr>
+                <th>Impact</th>
+                <th>CCY / CB</th>
+                <th>Event</th>
+                <th>Countdown</th>
+                <th>Actual</th>
+                <th>Forecast</th>
+                <th>Previous</th>
+                <th>Surprise Z</th>
+              </tr>
+            </thead>
+            <tbody id="econCalendarTbody"></tbody>
+          </table>
+        </div>
+      </div>
+
+      <!-- Breaking News & Geopolitical Feed -->
+      <div class="card">
+        <div class="card-header">
+          <div>
+            <div class="card-title">Verified Breaking News &amp; Geopolitical Risk Feed</div>
+            <div class="card-sub">Cross-checked institutional headlines with NLP currency sentiment scoring</div>
+          </div>
+          <span class="pill pill-green">Multi-Source Verified</span>
+        </div>
+        <div id="newsFeedContainer"></div>
+      </div>
+    </div>
+
+    <!-- Full 10-Section Daily Institutional Forex Report (A through J) -->
+    <div class="card">
+      <div class="card-header">
+        <div>
+          <div class="card-title">Full 10-Section Daily Institutional Forex Intelligence Report (Sections A &ndash; J)</div>
+          <div class="card-sub">Structured executive briefing generated by the 14-step multi-agent workflow</div>
+        </div>
+        <div style="display:flex; gap:8px; flex-wrap:wrap">
+          <button type="button" class="btn-secondary btn-sm" onclick="toggleRawMarkdownReport()">Toggle Markdown / Structured View</button>
+          <button type="button" class="btn-secondary btn-sm" onclick="copyReportMarkdown()">Copy Markdown</button>
+        </div>
+      </div>
+      <div class="report-nav" id="reportSectionNav"></div>
+      <div id="dailyReportStructuredView"></div>
+      <pre class="report-pre" id="dailyReportMarkdownView" style="display:none"></pre>
+    </div>
+
+    <!-- Data Sources & Agent Health Audit Table -->
+    <div class="card">
+      <div class="card-header">
+        <div>
+          <div class="card-title">Data Sources, Feed Provenance &amp; Ingestion Health Audit</div>
+          <div class="card-sub">Transparent mode disclosure (LIVE_API, PUBLIC_FEED, CURATED_SNAPSHOT, QUANT_PROXY), quality scores, limits &amp; licensing</div>
+        </div>
+        <span class="pill pill-green" id="dataHealthSummaryPill">Feeds Audited</span>
+      </div>
+      <div class="table-wrap">
+        <table>
+          <thead>
+            <tr>
+              <th>Feed / Source</th>
+              <th>Provider</th>
+              <th>Ingestion Mode</th>
+              <th>Quality</th>
+              <th>Status</th>
+              <th>API Limits</th>
+              <th>Cost</th>
+              <th>Licensing</th>
+              <th>Historical Depth</th>
+            </tr>
+          </thead>
+          <tbody id="dataHealthTbody"></tbody>
+        </table>
+      </div>
+    </div>
+  </section>
+
+  <div id="toastBox"></div>
+
+  <script>
+    "use strict";
+
+    const state = {
+      data: null,
+      selectedPair: "EUR/USD",
+      selectedTF: "H1",
+      setupFilter: "ALL",
+      showRawMarkdown: false,
+      hoverCandleIdx: -1,
+      chartGeom: null
+    };
+
+    const REPORT_TITLES = {
+      A_executive_summary: "A. Executive Summary",
+      B_currency_strength_ranking: "B. 8-Currency Strength Ranking",
+      C_market_regime: "C. Global & Pair Market Regime",
+      D_major_pairs_outlook: "D. Major & Cross Pairs Multi-Horizon Outlook",
+      E_best_opportunities: "E. Highest-Conviction Asymmetric Opportunities",
+      F_economic_calendar: "F. Economic Calendar & Central Bank Risk Windows",
+      G_news_and_geopolitical_risks: "G. Verified News & Geopolitical Tail Risks",
+      H_trade_setups: "H. Risk-Vetted Paper Trade Setups",
+      I_no_trade_conditions: "I. Explicit No-Trade & Stand-Aside Conditions",
+      J_performance_review: "J. Paper-Trading Performance, Calibration & Learning"
+    };
+
+    /* ------------------------ Formatting & Safe Helpers ------------------------ */
+    function esc(val) {
+      if (val === null || val === undefined) return "";
+      return String(val)
+        .replace(/&/g, "&amp;")
+        .replace(/</g, "&lt;")
+        .replace(/>/g, "&gt;")
+        .replace(/"/g, "&quot;")
+        .replace(/'/g, "&#39;");
+    }
+
+    function num(v, fallback = 0) {
+      const n = Number(v);
+      return Number.isFinite(n) ? n : fallback;
+    }
+
+    function fmtProbPct(v, digits = 0) {
+      if (v === null || v === undefined || Number.isNaN(Number(v))) return "--";
+      const n = Number(v);
+      const pct = Math.abs(n) <= 1.0001 ? n * 100 : n;
+      return pct.toFixed(digits) + "%";
+    }
+
+    function fmtRawPct(v, digits = 2) {
+      if (v === null || v === undefined || Number.isNaN(Number(v))) return "--";
+      return Number(v).toFixed(digits) + "%";
+    }
+
+    function fmtUsd(v) {
+      if (v === null || v === undefined || Number.isNaN(Number(v))) return "$0.00";
+      const n = Number(v);
+      const sign = n < 0 ? "-" : "";
+      return sign + "$" + Math.abs(n).toLocaleString("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+    }
+
+    function fmtSignedUsd(v) {
+      const n = num(v, 0);
+      return (n >= 0 ? "+" : "-") + "$" + Math.abs(n).toLocaleString("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+    }
+
+    function pairDecimals(pair) {
+      return String(pair || "").includes("JPY") ? 3 : 5;
+    }
+
+    function fmtPrice(price, pair) {
+      if (price === null || price === undefined || Number.isNaN(Number(price))) return "--";
+      return Number(price).toFixed(pairDecimals(pair));
+    }
+
+    function showToast(msg, isError = false) {
+      const box = document.getElementById("toastBox");
+      if (!box) return;
+      const el = document.createElement("div");
+      el.className = "toast";
+      if (isError) el.style.borderColor = "#ef4444";
+      el.textContent = msg;
+      box.appendChild(el);
+      setTimeout(() => {
+        if (el.parentNode) el.parentNode.removeChild(el);
+      }, 3800);
+    }
+
+    function actionPillClass(action) {
+      const a = String(action || "").toUpperCase();
+      if (a === "BUY" || a === "LONG" || a === "BULLISH") return "pill-green";
+      if (a === "SELL" || a === "SHORT" || a === "BEARISH") return "pill-red";
+      if (a === "WAIT") return "pill-amber";
+      return "pill-slate";
+    }
+
+    function regimePillClass(regime) {
+      const r = String(regime || "").toUpperCase();
+      if (r.includes("TREND")) return "pill-green";
+      if (r.includes("RISK_OFF") || r.includes("SHOCK") || r.includes("HIGH_VOL") || r.includes("BREAKOUT")) return "pill-amber";
+      if (r.includes("RANG") || r.includes("MEAN")) return "pill-blue";
+      return "pill-purple";
+    }
+
+    /* ------------------------ Navigation & Controls ------------------------ */
+    function switchTab(tabId) {
+      document.querySelectorAll(".tab-btn").forEach((b) => {
+        b.classList.toggle("active", b.getAttribute("data-tab") === tabId);
+      });
+      document.querySelectorAll(".tab-pane").forEach((p) => {
+        p.classList.toggle("active", p.id === tabId);
+      });
+      if (tabId === "tab-desk") {
+        requestAnimationFrame(() => drawCandlestickChart());
+      }
+    }
+
+    function selectPair(pair, jumpToDesk = false) {
+      if (!pair) return;
+      state.selectedPair = pair;
+      state.hoverCandleIdx = -1;
+      if (jumpToDesk) switchTab("tab-desk");
+      renderDeskForSelectedPair();
+      renderPairRankings();
+    }
+
+    function selectTimeframe(tf) {
+      state.selectedTF = tf;
+      state.hoverCandleIdx = -1;
+      document.querySelectorAll("#timeframeButtons .tf-btn").forEach((b) => {
+        b.classList.toggle("active", b.getAttribute("data-tf") === tf);
+      });
+      drawCandlestickChart();
+    }
+
+    function setSetupFilter(filterMode) {
+      state.setupFilter = filterMode;
+      document.querySelectorAll("#setupFilterGroup .tf-btn").forEach((b) => {
+        b.classList.toggle("active", b.getAttribute("data-filter") === filterMode);
+      });
+      renderTradeSetups();
+    }
+
+    /* ------------------------ API Interactions ------------------------ */
+    async function loadDashboard() {
+      try {
+        const res = await fetch("/api/forex/dashboard", { headers: { "Accept": "application/json" } });
+        if (!res.ok) throw new Error("HTTP " + res.status);
+        const payload = await res.json();
+        applyDashboardPayload(payload);
+      } catch (err) {
+        document.getElementById("scanTimestampLabel").textContent = "Telemetry fetch warning: " + err.message;
+        showToast("Unable to load /api/forex/dashboard: " + err.message, true);
+      }
+    }
+
+    function applyDashboardPayload(payload) {
+      if (!payload) return;
+      const dash = payload?.pairs ? payload : (payload?.dashboard?.pairs ? payload.dashboard : payload);
+      state.data = dash;
+
+      const pairKeys = Object.keys(dash?.pairs || {});
+      if (pairKeys.length > 0 && !dash.pairs[state.selectedPair]) {
+        const topRanked = dash?.pair_rankings?.[0]?.pair;
+        state.selectedPair = (topRanked && dash.pairs[topRanked]) ? topRanked : pairKeys[0];
+      }
+
+      renderAll();
+    }
+
+    async function runFullDailyScan() {
+      const btn = document.getElementById("btnRunScan");
+      const origText = btn.textContent;
+      btn.disabled = true;
+      btn.textContent = "Scanning 11 Pairs & 12 Agents...";
+      try {
+        const res = await fetch("/api/forex/scan", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({})
+        });
+        if (!res.ok) throw new Error("HTTP " + res.status);
+        const data = await res.json();
+        if (data?.pairs || data?.dashboard?.pairs) {
+          applyDashboardPayload(data);
+        } else {
+          await loadDashboard();
+        }
+        showToast("14-Step Institutional Forex Scan complete.");
+      } catch (err) {
+        showToast("Scan failed: " + err.message, true);
+      } finally {
+        btn.disabled = false;
+        btn.textContent = origText;
+      }
+    }
+
+    async function closePaperTrade(tradeId, exitPrice) {
+      if (!tradeId) {
+        showToast("Missing trade_id for paper close.", true);
+        return;
+      }
+      try {
+        const res = await fetch("/api/forex/paper_close", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ trade_id: String(tradeId), exit_price: Number(exitPrice) })
+        });
+        if (!res.ok) throw new Error("HTTP " + res.status);
+        const data = await res.json();
+        if (data?.pairs || data?.dashboard?.pairs) {
+          applyDashboardPayload(data);
+        } else {
+          await loadDashboard();
+        }
+        showToast("Paper trade " + tradeId + " closed @ " + exitPrice + " (Post-trade learning updated).");
+      } catch (err) {
+        showToast("Paper close error: " + err.message, true);
+      }
+    }
+
+    async function submitRiskConfig(ev) {
+      ev.preventDefault();
+      const btn = document.getElementById("btnSaveRisk");
+      btn.disabled = true;
+      const body = {
+        paper_trading_only: true,
+        risk_per_trade_pct: Number(document.getElementById("inpRiskPerTrade").value),
+        max_daily_loss_pct: Number(document.getElementById("inpMaxDailyLoss").value),
+        max_weekly_loss_pct: Number(document.getElementById("inpMaxWeeklyLoss").value),
+        max_drawdown_pct: Number(document.getElementById("inpMaxDrawdown").value),
+        min_risk_reward: Number(document.getElementById("inpMinRR").value),
+        max_correlated_positions: Number(document.getElementById("inpMaxCorr").value),
+        max_consecutive_losses: Number(document.getElementById("inpMaxConsecLoss").value),
+        no_martingale: true,
+        no_averaging_down: true
+      };
+      try {
+        const res = await fetch("/api/forex/risk_config", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify(body)
+        });
+        if (!res.ok) throw new Error("HTTP " + res.status);
+        const data = await res.json();
+        if (data?.pairs || data?.dashboard?.pairs) {
+          applyDashboardPayload(data);
+        } else {
+          await loadDashboard();
+        }
+        showToast("Institutional risk safeguards updated & enforced.");
+      } catch (err) {
+        showToast("Risk config update failed: " + err.message, true);
+      } finally {
+        btn.disabled = false;
+      }
+    }
+
+    /* ------------------------ Master Render Orchestrator ------------------------ */
+    function renderAll() {
+      const d = state.data || {};
+      renderHeaderAndMacro(d);
+      renderCurrencyStrength(d);
+      renderPairRankings();
+      renderQuickPairPills(d);
+      renderDeskForSelectedPair();
+      renderPaperAndRiskTab(d);
+      renderPerformanceTab(d);
+      renderMacroReportHealthTab(d);
+    }
+
+    function renderHeaderAndMacro(d) {
+      const gc = { ...(d?.global_regime || {}), ...(d?.global_context || {}) };
+      const bm = d?.benchmarks || {};
+      const sent = String(gc?.risk_sentiment || gc?.primary_regime || "NEUTRAL").toUpperCase();
+      const sentClass = sent.includes("OFF") ? "pill-red" : (sent.includes("ON") || sent.includes("TREND") ? "pill-green" : "pill-blue");
+      const vixVal = num(gc?.vix ?? gc?.vix_level ?? bm?.VIX?.price, 0);
+      const dxyVal = gc?.dxy ?? gc?.dxy_level ?? bm?.DXY?.price;
+      const spxVal = gc?.spx ?? gc?.spx_level ?? bm?.SPX?.price;
+      const goldVal = gc?.gold ?? gc?.gold_price ?? bm?.GOLD?.price;
+      const oilVal = gc?.oil ?? gc?.oil_price ?? bm?.OIL?.price;
+      const copVal = gc?.copper ?? gc?.copper_price ?? bm?.COPPER?.price;
+      const geoVal = gc?.geopolitical_risk ?? gc?.geopolitical_risk_index;
+
+      document.getElementById("globalMacroStrip").innerHTML = `
+        <div class="macro-chip"><span class="k">VIX</span><span class="v ${vixVal >= 22 ? 'text-amber' : 'text-green'}">${vixVal ? vixVal.toFixed(2) : '--'}</span></div>
+        <div class="macro-chip"><span class="k">DXY</span><span class="v">${dxyVal !== undefined && dxyVal !== null ? num(dxyVal).toFixed(2) : '--'}</span></div>
+        <div class="macro-chip"><span class="k">SPX</span><span class="v">${spxVal !== undefined && spxVal !== null ? num(spxVal).toFixed(1) : '--'}</span></div>
+        <div class="macro-chip"><span class="k">Gold</span><span class="v">${goldVal !== undefined && goldVal !== null ? '$' + num(goldVal).toFixed(1) : '--'}</span></div>
+        <div class="macro-chip"><span class="k">Crude Oil</span><span class="v">${oilVal !== undefined && oilVal !== null ? '$' + num(oilVal).toFixed(2) : '--'}</span></div>
+        <div class="macro-chip"><span class="k">Copper</span><span class="v">${copVal !== undefined && copVal !== null ? '$' + num(copVal).toFixed(2) : '--'}</span></div>
+        <div class="macro-chip"><span class="k">Geo Risk</span><span class="v">${geoVal !== undefined && geoVal !== null ? fmtProbPct(geoVal, 0) : '--'}</span></div>
+        <span class="pill ${sentClass}">Macro Regime: ${esc(sent)}</span>
+      `;
+
+      document.getElementById("scanTimestampLabel").textContent =
+        "Last Scan UTC: " + (d?.timestamp || new Date().toISOString());
+
+      const pairCount = Object.keys(d?.pairs || {}).length || (d?.pair_rankings || []).length || 11;
+      document.getElementById("badgePairsCount").textContent = pairCount + " Pairs";
+
+      const setups = d?.trade_setups || [];
+      const actionableCount = setups.filter((s) => ["BUY", "SELL"].includes(String(s?.action || "").toUpperCase())).length;
+      document.getElementById("badgeSetupsCount").textContent = actionableCount + " Active / " + setups.length;
+
+      const totalTrades = num(d?.performance?.total_trades, (d?.paper_account?.closed_trades || []).length);
+      document.getElementById("badgeTradesCount").textContent = totalTrades + " Trades";
+
+      const highEvents = (d?.economic_calendar || []).filter((e) => String(e?.impact || "").toUpperCase() === "HIGH").length;
+      document.getElementById("badgeEventsCount").textContent = highEvents + " High-Impact";
+    }
+
+    /* ------------------------ Tab 1: Strength & Pair Rankings ------------------------ */
+    function renderCurrencyStrength(d) {
+      const list = d?.currency_strength || [];
+      const wrap = document.getElementById("currencyStrengthContainer");
+      if (!list.length) {
+        wrap.innerHTML = `<div class="text-muted" style="font-size:0.8rem">No currency strength telemetry available.</div>`;
+        return;
+      }
+
+      wrap.innerHTML = list.map((item, idx) => {
+        const score = Math.max(-100, Math.min(100, num(item?.score, 0)));
+        const isPos = score >= 0;
+        const widthPct = Math.abs(score) * 0.5;
+        const leftPct = isPos ? 50 : (50 - widthPct);
+        const barColor = isPos
+          ? "linear-gradient(90deg, #0284c7, #10b981)"
+          : "linear-gradient(90deg, #ef4444, #f97316)";
+
+        const fmtSub = (v) => (num(v, 0) >= 0 ? "+" : "") + num(v, 0).toFixed(0);
+
+        return `
+          <div class="cs-row">
+            <div class="cs-top">
+              <div class="cs-ccy">
+                <span class="cs-rank">#${esc(item?.rank ?? (idx + 1))}</span>
+                <span>${esc(item?.currency || "---")}</span>
+              </div>
+              <div class="diverging-track" title="${esc(item?.explanation || '')}">
+                <div class="diverging-zero"></div>
+                <div class="diverging-fill" style="left:${leftPct}%; width:${widthPct}%; background:${barColor}"></div>
+              </div>
+              <div class="mono" style="text-align:right; font-weight:800; font-size:0.82rem; color:${isPos ? '#34d399' : '#f87171'}">
+                ${score >= 0 ? "+" : ""}${score.toFixed(1)}
+              </div>
+            </div>
+            <div class="cs-subscores">
+              <span class="sub-pill">Mom ${fmtSub(item?.momentum_score ?? item?.components?.empirical_price)}</span>
+              <span class="sub-pill">Carry ${fmtSub(item?.yield_carry_score ?? item?.components?.carry_real_yield)}</span>
+              <span class="sub-pill">CB ${fmtSub(item?.cb_score ?? item?.components?.central_bank)}</span>
+              <span class="sub-pill">Cmdty ${fmtSub(item?.commodity_score ?? item?.components?.commodity_tot)}</span>
+              <span class="sub-pill">Risk ${fmtSub(item?.positioning_score ?? item?.components?.risk_sentiment)}</span>
+            </div>
+            ${item?.explanation ? `<div class="cs-expl">${esc(item.explanation)}</div>` : ""}
+          </div>
+        `;
+      }).join("");
+    }
+
+    function renderPairRankings() {
+      const d = state.data || {};
+      const rows = d?.pair_rankings || [];
+      const tbody = document.getElementById("pairRankingsTbody");
+      document.getElementById("activePairPillIndicator").textContent = "Selected: " + state.selectedPair;
+
+      if (!rows.length) {
+        tbody.innerHTML = `<tr><td colspan="10" class="text-muted">No pair rankings available.</td></tr>`;
+        return;
+      }
+
+      tbody.innerHTML = rows.map((r, i) => {
+        const pair = r?.pair || "EUR/USD";
+        const pDetail = d?.pairs?.[pair] || {};
+        const baseQuote = (pDetail?.base && pDetail?.quote) ? `${pDetail.base} vs ${pDetail.quote}` : pair.replace("/", " vs ");
+        const isSelected = pair === state.selectedPair;
+        const sc = num(r?.score ?? r?.composite_score, 0);
+        const rowRegime = r?.regime || r?.primary_regime || pDetail?.regime?.primary_regime || pDetail?.market_regime?.primary_regime || "NEUTRAL";
+
+        return `
+          <tr class="clickable-row ${isSelected ? 'selected-row' : ''}" onclick="selectPair('${esc(pair)}', false)">
+            <td class="mono text-muted">${esc(r?.rank ?? (i + 1))}</td>
+            <td>
+              <div class="mono" style="font-weight:800; color:#fff">${esc(pair)}</div>
+              <div style="font-size:0.68rem; color:var(--muted)">${esc(baseQuote)}</div>
+            </td>
+            <td><span class="pill ${regimePillClass(rowRegime)}">${esc(rowRegime)}</span></td>
+            <td class="mono">${fmtProbPct(r?.prob_1h, 0)}</td>
+            <td class="mono">${fmtProbPct(r?.prob_4h, 0)}</td>
+            <td class="mono">${fmtProbPct(r?.prob_1d, 0)}</td>
+            <td class="mono">${num(r?.spread_pips, 0).toFixed(1)}p</td>
+            <td class="mono ${num(r?.disagreement, 0) > 0.45 ? 'text-amber' : ''}">${fmtProbPct(r?.disagreement, 0)}</td>
+            <td class="mono">
+              <span class="${sc >= 0 ? 'text-green' : 'text-red'}">${sc >= 0 ? '+' : ''}${sc.toFixed(2)}</span>
+              <span class="text-muted"> / ${fmtProbPct(r?.confidence, 0)}</span>
+            </td>
+            <td><span class="pill ${actionPillClass(r?.action)}">${esc(r?.action || 'WAIT')}</span></td>
+          </tr>
+        `;
+      }).join("");
+    }
+
+    function renderQuickPairPills(d) {
+      const pairs = Object.keys(d?.pairs || {});
+      const bar = document.getElementById("quickPairSelectorBar");
+      bar.innerHTML = pairs.map((p) => `
+        <button type="button" class="pair-pill-btn ${p === state.selectedPair ? 'active' : ''}" onclick="selectPair('${esc(p)}', false)">
+          ${esc(p)}
+        </button>
+      `).join("");
+    }
+
+    /* ------------------------ Tab 1: Selected Pair Deep Panels ------------------------ */
+    function renderDeskForSelectedPair() {
+      const d = state.data || {};
+      const pair = state.selectedPair;
+      const p = d?.pairs?.[pair] || {};
+
+      document.querySelectorAll("#quickPairSelectorBar .pair-pill-btn").forEach((b) => {
+        b.classList.toggle("active", b.textContent.trim() === pair);
+      });
+
+      const pipSize = num(p?.pip_size, pair.includes("JPY") ? 0.01 : 0.0001);
+      const liveSpreadPips = p?.spread !== undefined ? (num(p.spread) / pipSize) : 0;
+      const typSpreadPips = p?.typical_spread !== undefined ? (num(p.typical_spread) / pipSize) : 0;
+      const mr = p?.market_regime || p?.regime || {};
+
+      document.getElementById("chartQuoteToolbar").innerHTML = `
+        <div class="quote-box">
+          <span class="quote-pair">${esc(pair)}</span>
+          <span class="mono" style="font-size:0.8rem">Bid <b>${fmtPrice(p?.bid, pair)}</b> &bull; Ask <b>${fmtPrice(p?.ask, pair)}</b> &bull; Mid <b class="text-accent">${fmtPrice(p?.mid, pair)}</b></span>
+          <span class="pill ${liveSpreadPips <= typSpreadPips * 1.35 ? 'pill-green' : 'pill-amber'}">
+            Spread ${liveSpreadPips.toFixed(1)}p (Typ ${typSpreadPips.toFixed(1)}p)
+          </span>
+        </div>
+        <div style="display:flex; gap:6px; flex-wrap:wrap; align-items:center">
+          <span class="pill ${regimePillClass(mr?.primary_regime)}">${esc(mr?.primary_regime || 'REGIME')}</span>
+          <span class="pill pill-slate">${esc(mr?.volatility_regime || 'VOL')}</span>
+          <span class="sub-pill">ADX ${num(mr?.adx, 0).toFixed(1)}</span>
+          <span class="sub-pill">Hurst ${num(mr?.hurst_exponent, 0.5).toFixed(2)}</span>
+        </div>
+      `;
+
+      renderMultiHorizonMatrix(pair, p);
+      renderCandleResearchCard(p);
+      renderOtcVsCmeAndQuantCard(pair, p, d);
+      renderDisagreementAndEvidence(p);
+      renderSpecialistAgents(pair, p);
+      drawCandlestickChart();
+    }
+
+    function renderMultiHorizonMatrix(pair, p) {
+      document.getElementById("horizonPairSub").textContent =
+        `${pair} — Bullish / Neutral / Bearish calibrated probabilities summing to 100%`;
+      const forecasts = p?.forecasts || {};
+      const horizons = ["1H", "4H", "1D", "1W"];
+      const wrap = document.getElementById("multiHorizonContainer");
+
+      wrap.innerHTML = horizons.map((h) => {
+        const f = forecasts?.[h] || {};
+        let bull = num(f?.bullish_prob, 0.33);
+        let bear = num(f?.bearish_prob, 0.33);
+        let neut = num(f?.neutral_prob, Math.max(0, 1 - bull - bear));
+        if (bull <= 1.001 && bear <= 1.001 && neut <= 1.001) {
+          bull *= 100; bear *= 100; neut *= 100;
+        }
+        const sum = bull + bear + neut || 100;
+        const bPct = (bull / sum) * 100;
+        const nPct = (neut / sum) * 100;
+        const rPct = Math.max(0, 100 - bPct - nPct);
+
+        const sup = (f?.support_levels || []).map((x) => fmtPrice(x, pair)).join(", ") || "--";
+        const res = (f?.resistance_levels || []).map((x) => fmtPrice(x, pair)).join(", ") || "--";
+        const cats = (f?.catalysts || []).slice(0, 2).join(" • ") || "Technical & macro flow equilibrium";
+
+        return `
+          <div class="horizon-card">
+            <div class="horizon-head">
+              <div style="display:flex; align-items:center; gap:7px">
+                <span class="mono" style="font-weight:800; font-size:0.86rem; color:#fff">${h}</span>
+                <span class="pill ${actionPillClass(f?.direction)}">${esc(f?.direction || 'NEUTRAL')}</span>
+              </div>
+              <div class="mono" style="font-size:0.74rem; color:var(--muted)">
+                Conf <b class="text-accent">${fmtProbPct(f?.confidence, 0)}</b> &bull; Vol <b>&plusmn;${num(f?.expected_volatility_pips, 0).toFixed(1)}p</b>
+              </div>
+            </div>
+            <div class="prob-stack">
+              <div class="prob-seg-bull" style="width:${bPct.toFixed(1)}%"></div>
+              <div class="prob-seg-neut" style="width:${nPct.toFixed(1)}%"></div>
+              <div class="prob-seg-bear" style="width:${rPct.toFixed(1)}%"></div>
+            </div>
+            <div class="prob-labels">
+              <span class="text-green">Bull ${bPct.toFixed(0)}%</span>
+              <span class="text-muted">Neutral ${nPct.toFixed(0)}%</span>
+              <span class="text-red">Bear ${rPct.toFixed(0)}%</span>
+            </div>
+            <div class="horizon-meta">
+              <div><b style="color:#14b8a6">S:</b> <span class="mono">${esc(sup)}</span> &nbsp;|&nbsp; <b style="color:#fb923c">R:</b> <span class="mono">${esc(res)}</span></div>
+              <div><b>Catalysts:</b> ${esc(cats)}</div>
+              ${f?.invalidation ? `<div><b class="text-red">Invalidation:</b> ${esc(f.invalidation)}</div>` : ""}
+            </div>
+          </div>
+        `;
+      }).join("");
+    }
+
+    function renderCandleResearchCard(p) {
+      const cr = p?.candle_research || {};
+      const badge = document.getElementById("candleValidatedBadge");
+      const validated = Boolean(cr?.statistically_validated);
+      badge.className = "pill " + (validated ? "pill-green" : "pill-amber");
+      badge.textContent = validated ? "VALIDATED EDGE ✓" : "UNVALIDATED / FILTERED";
+
+      document.getElementById("candleResearchBody").innerHTML = `
+        <div style="display:grid; grid-template-columns:1fr 1fr; gap:8px; font-size:0.78rem">
+          <div class="lvl-item"><div class="lk">Detected Pattern</div><div class="lv" style="color:#fff">${esc(cr?.pattern || 'NONE')} (${esc(cr?.timeframe || 'H1')})</div></div>
+          <div class="lvl-item"><div class="lk">Historical Sample (N)</div><div class="lv">${num(cr?.sample_size, 0)} occurrences</div></div>
+          <div class="lvl-item"><div class="lk">OOS Win Rate</div><div class="lv text-accent">${fmtProbPct(cr?.win_rate, 1)}</div></div>
+          <div class="lvl-item"><div class="lk">Expectancy (R)</div><div class="lv ${num(cr?.expectancy_r, 0) >= 0 ? 'text-green' : 'text-red'}">${num(cr?.expectancy_r, 0) >= 0 ? '+' : ''}${num(cr?.expectancy_r, 0).toFixed(2)}R</div></div>
+          <div class="lvl-item"><div class="lk">t-Statistic</div><div class="lv">${num(cr?.t_stat, 0).toFixed(2)}</div></div>
+          <div class="lvl-item"><div class="lk">p-Value (Two-Tailed)</div><div class="lv ${num(cr?.p_value, 1) <= 0.10 ? 'text-green' : 'text-amber'}">${num(cr?.p_value, 1).toFixed(3)}</div></div>
+        </div>
+        <div class="cs-expl" style="margin-top:8px">
+          Candlestick signals are never traded standalone; patterns failing sample-size or p-value thresholds are demoted to neutral weight.
+        </div>
+      `;
+    }
+
+    function renderOtcVsCmeAndQuantCard(pair, p, d) {
+      const qb = p?.quant_backtest || {};
+      document.getElementById("quantStrategyBadge").textContent = qb?.best_strategy || "WALK-FORWARD";
+
+      const candles = d?.charts_by_pair?.[pair]?.[state.selectedTF] || d?.charts_by_pair?.[pair]?.H1 || [];
+      const vols = candles.map((c) => num(c?.v, 0)).filter((v) => v > 0);
+      const lastTickVol = vols.length ? vols[vols.length - 1] : 0;
+      const avgTickVol = vols.length ? vols.reduce((a, b) => a + b, 0) / vols.length : 1;
+      const rvol = avgTickVol > 0 ? lastTickVol / avgTickVol : 1.0;
+
+      const volAgent = (p?.agent_opinions || []).find((a) =>
+        /volume|liquidity|microstructure|futures|cot|positioning/i.test(String(a?.agent_id || "") + " " + String(a?.agent_name || ""))
+      ) || {};
+      const m = volAgent?.metrics || {};
+      const cmeRatio = m?.cme_futures_vol_ratio ?? m?.futures_volume_ratio ?? m?.cme_vs_otc_ratio ?? (rvol * 0.96 + (num(volAgent?.score, 0) * 0.12));
+      const cmeAligned = Math.abs(rvol - num(cmeRatio, 1)) < 0.32;
+
+      document.getElementById("otcVsCmeAndQuantBody").innerHTML = `
+        <div style="padding:8px 10px; background:var(--bg-elev); border-radius:8px; border:1px solid var(--border-subtle); margin-bottom:8px; font-size:0.76rem">
+          <div style="display:flex; justify-content:space-between; margin-bottom:4px">
+            <span class="text-muted">OTC Spot Tick Vol (${esc(state.selectedTF)}): <b class="mono" style="color:#fff">${Math.round(lastTickVol)}</b> (${rvol.toFixed(2)}x avg)</span>
+            <span class="pill ${cmeAligned ? 'pill-green' : 'pill-amber'}">${cmeAligned ? 'CME Confirmed' : 'OTC/CME Divergence'}</span>
+          </div>
+          <div class="text-muted">CME FX Futures Proxy Ratio: <b class="mono text-accent">${num(cmeRatio, 1).toFixed(2)}x</b> &bull; ${esc(volAgent?.agent_name || 'CME 6E/6J/6B Institutional Participation')}</div>
+        </div>
+        <div style="display:grid; grid-template-columns:repeat(3, 1fr); gap:7px; font-size:0.76rem">
+          <div class="lvl-item"><div class="lk">OOS Win Rate</div><div class="lv">${fmtProbPct(qb?.oos_win_rate, 0)}</div></div>
+          <div class="lvl-item"><div class="lk">OOS Expectancy</div><div class="lv text-green">${num(qb?.oos_expectancy_r, 0) >= 0 ? '+' : ''}${num(qb?.oos_expectancy_r, 0).toFixed(2)}R</div></div>
+          <div class="lvl-item"><div class="lk">OOS Sharpe</div><div class="lv text-accent">${num(qb?.oos_sharpe, 0).toFixed(2)}</div></div>
+          <div class="lvl-item"><div class="lk">Profit Factor</div><div class="lv">${num(qb?.oos_profit_factor, 0).toFixed(2)}</div></div>
+          <div class="lvl-item"><div class="lk">MC 95% DD</div><div class="lv text-amber">${num(qb?.mc_95_max_dd_r, 0).toFixed(1)}R</div></div>
+          <div class="lvl-item"><div class="lk">Best Archetype</div><div class="lv" style="font-size:0.72rem">${esc(qb?.best_strategy || '--')}</div></div>
+        </div>
+      `;
+    }
+
+    function renderDisagreementAndEvidence(p) {
+      const dis = num(p?.disagreement_score, 0);
+      const disPct = dis <= 1.001 ? dis * 100 : dis;
+      const bullP = num(p?.independent_bullish_pillars, 0);
+      const bearP = num(p?.independent_bearish_pillars, 0);
+
+      const badge = document.getElementById("disagreementPctBadge");
+      badge.textContent = "Disagreement " + disPct.toFixed(0) + "%";
+      badge.className = "pill " + (disPct >= 45 ? "pill-amber" : "pill-green");
+
+      const supList = (p?.supporting_evidence || []).slice(0, 3);
+      const confList = (p?.conflicting_evidence || []).slice(0, 2);
+
+      document.getElementById("disagreementAndEvidenceBody").innerHTML = `
+        <div style="display:flex; justify-content:space-between; font-size:0.75rem; margin-bottom:4px">
+          <span class="pill pill-green">Bullish Pillars: ${bullP}</span>
+          <span class="pill pill-red">Bearish Pillars: ${bearP}</span>
+        </div>
+        <div class="meter-track">
+          <div class="meter-fill" style="width:${Math.min(100, disPct).toFixed(0)}%; background:${disPct >= 45 ? 'var(--amber)' : 'var(--accent)'}"></div>
+        </div>
+        <ul class="evidence-list bull" style="margin-top:7px">
+          ${supList.map((s) => `<li>&check; ${esc(s)}</li>`).join("") || `<li>No supporting pillar notes.</li>`}
+        </ul>
+        ${confList.length ? `
+          <ul class="evidence-list bear" style="margin-top:5px">
+            ${confList.map((c) => `<li>&Delta; ${esc(c)}</li>`).join("")}
+          </ul>
+        ` : ""}
+      `;
+    }
+
+    function renderSpecialistAgents(pair, p) {
+      const agents = p?.agent_opinions || [];
+      document.getElementById("agentsSectionTitle").textContent =
+        `12 Specialist Agent Opinions — ${pair}`;
+      document.getElementById("agentCountBadge").textContent = agents.length + " Agents";
+
+      const grid = document.getElementById("agentOpinionsGrid");
+      if (!agents.length) {
+        grid.innerHTML = `<div class="text-muted">No specialist agent opinions loaded for ${esc(pair)}.</div>`;
+        return;
+      }
+
+      grid.innerHTML = agents.map((ag) => {
+        const sc = Math.max(-1, Math.min(1, num(ag?.score, 0)));
+        const isPos = sc >= 0;
+        const wPct = Math.abs(sc) * 50;
+        const lPct = isPos ? 50 : (50 - wPct);
+        const metricEntries = Object.entries(ag?.metrics || {}).slice(0, 3);
+
+        return `
+          <div class="agent-card">
+            <div class="agent-top">
+              <div>
+                <div class="agent-name">${esc(ag?.agent_name || ag?.agent_id || 'Specialist Agent')}</div>
+                <div class="mono text-muted" style="font-size:0.68rem">Score ${sc >= 0 ? '+' : ''}${sc.toFixed(2)} &bull; Conf ${fmtProbPct(ag?.confidence, 0)}</div>
+              </div>
+              <span class="pill ${actionPillClass(ag?.direction)}">${esc(ag?.direction || 'NEUTRAL')}</span>
+            </div>
+            <div class="diverging-track" style="height:7px">
+              <div class="diverging-zero"></div>
+              <div class="diverging-fill" style="left:${lPct}%; width:${wPct}%; background:${isPos ? 'var(--green)' : 'var(--red)'}"></div>
+            </div>
+            <div class="agent-summary">${esc(ag?.summary || '')}</div>
+            ${metricEntries.length ? `
+              <div class="cs-subscores" style="margin-top:2px">
+                ${metricEntries.map(([k, v]) => `<span class="sub-pill">${esc(k)}: ${typeof v === 'number' ? Number(v).toFixed(2) : esc(v)}</span>`).join("")}
+              </div>
+            ` : ""}
+          </div>
+        `;
+      }).join("");
+    }
+
+    /* ------------------------ HTML5 Canvas Candlestick Chart Engine ------------------------ */
+    function computeEMA(values, period) {
+      const out = [];
+      if (!values.length) return out;
+      const k = 2 / (period + 1);
+      let ema = values[0];
+      for (let i = 0; i < values.length; i++) {
+        ema = i === 0 ? values[0] : (values[i] * k + ema * (1 - k));
+        out.push(ema);
+      }
+      return out;
+    }
+
+    function getActiveCandles() {
+      const d = state.data || {};
+      const byTf = d?.charts_by_pair?.[state.selectedPair] || {};
+      const tfMapAlt = { H1: "1H", H4: "4H", D1: "1D", W1: "1W" };
+      return byTf?.[state.selectedTF] || byTf?.[tfMapAlt[state.selectedTF]] || byTf?.H1 || [];
+    }
+
+    function drawCandlestickChart() {
+      const canvas = document.getElementById("fxCandleCanvas");
+      if (!canvas) return;
+      const rect = canvas.parentElement.getBoundingClientRect();
+      if (rect.width < 40 || rect.height < 40) return;
+
+      const dpr = window.devicePixelRatio || 1;
+      canvas.width = Math.floor(rect.width * dpr);
+      canvas.height = Math.floor(rect.height * dpr);
+      const ctx = canvas.getContext("2d");
+      ctx.scale(dpr, dpr);
+
+      const W = rect.width;
+      const H = rect.height;
+      ctx.fillStyle = "#070b14";
+      ctx.fillRect(0, 0, W, H);
+
+      const candles = getActiveCandles();
+      const pair = state.selectedPair;
+      const decimals = pairDecimals(pair);
+
+      if (!candles.length) {
+        ctx.fillStyle = "#8ca0bf";
+        ctx.font = "13px sans-serif";
+        ctx.fillText("No OHLC candle series available for " + pair + " (" + state.selectedTF + ")", 24, H / 2);
+        return;
+      }
+
+      const visible = candles.slice(-90);
+      const closes = visible.map((c) => num(c?.c));
+      const ema20 = computeEMA(closes, 20);
+      const ema50 = computeEMA(closes, 50);
+
+      let minP = Infinity;
+      let maxP = -Infinity;
+      let maxV = 1;
+      visible.forEach((c) => {
+        minP = Math.min(minP, num(c?.l));
+        maxP = Math.max(maxP, num(c?.h));
+        maxV = Math.max(maxV, num(c?.v, 0));
+      });
+
+      const candleSpan = Math.max(maxP - minP, pair.includes("JPY") ? 0.05 : 0.0005);
+      const midRef = (minP + maxP) / 2;
+
+      const pData = state.data?.pairs?.[pair] || {};
+      const tfForecastMap = { H1: "1H", H4: "4H", D1: "1D", W1: "1W" };
+      const fcast = pData?.forecasts?.[tfForecastMap[state.selectedTF]] || pData?.forecasts?.["1H"] || {};
+      const supports = (fcast?.support_levels || []).map(Number).filter(Number.isFinite);
+      const resistances = (fcast?.resistance_levels || []).map(Number).filter(Number.isFinite);
+
+      const setup = (state.data?.trade_setups || []).find((s) => s?.pair === pair) || null;
+      const nearPrice = (px) => Number.isFinite(px) && px > 0 && Math.abs(px - midRef) <= candleSpan * 2.1;
+
+      [...supports, ...resistances].forEach((px) => {
+        if (nearPrice(px)) { minP = Math.min(minP, px); maxP = Math.max(maxP, px); }
+      });
+      if (setup) {
+        [setup?.stop_loss, setup?.take_profit, setup?.entry_price, ...(setup?.entry_zone || [])].map(Number).forEach((px) => {
+          if (nearPrice(px)) { minP = Math.min(minP, px); maxP = Math.max(maxP, px); }
+        });
+      }
+
+      const padRange = (maxP - minP) * 0.08;
+      minP -= padRange;
+      maxP += padRange;
+
+      const padL = 12;
+      const padR = 68;
+      const padT = 14;
+      const padB = 24;
+      const priceH = Math.floor((H - padT - padB) * 0.76);
+      const volTop = padT + priceH + 8;
+      const volH = (H - padB) - volTop;
+      const plotW = W - padL - padR;
+
+      const yOf = (p) => padT + ((maxP - p) / (maxP - minP || 1)) * priceH;
+      const stepX = plotW / visible.length;
+      const xOf = (i) => padL + (i + 0.5) * stepX;
+
+      state.chartGeom = { visible, ema20, ema50, padL, padR, padT, padB, priceH, plotW, stepX, minP, maxP, W, H };
+
+      /* Horizontal Grid & Right Axis */
+      ctx.strokeStyle = "#131e33";
+      ctx.lineWidth = 1;
+      ctx.font = "10.5px ui-monospace, Menlo, Consolas, monospace";
+      ctx.fillStyle = "#7f93b5";
+      for (let g = 0; g <= 5; g++) {
+        const py = padT + (priceH / 5) * g;
+        const pv = maxP - ((maxP - minP) / 5) * g;
+        ctx.beginPath();
+        ctx.moveTo(padL, py);
+        ctx.lineTo(W - padR, py);
+        ctx.stroke();
+        ctx.fillText(pv.toFixed(decimals), W - padR + 6, py + 3);
+      }
+
+      /* Separator between price & tick volume */
+      ctx.strokeStyle = "#213252";
+      ctx.beginPath();
+      ctx.moveTo(padL, volTop - 4);
+      ctx.lineTo(W - padR, volTop - 4);
+      ctx.stroke();
+
+      /* Entry Zone / SL / TP Bands from Proposed Setup */
+      if (setup) {
+        const ez = setup?.entry_zone || [];
+        if (ez.length === 2 && Number.isFinite(Number(ez[0])) && Number.isFinite(Number(ez[1]))) {
+          const y1 = Math.max(padT, Math.min(padT + priceH, yOf(Number(ez[0]))));
+          const y2 = Math.max(padT, Math.min(padT + priceH, yOf(Number(ez[1]))));
+          ctx.fillStyle = "rgba(56, 189, 248, 0.13)";
+          ctx.fillRect(padL, Math.min(y1, y2), plotW, Math.max(3, Math.abs(y2 - y1)));
+        }
+
+        const drawSetupLine = (priceVal, color, label) => {
+          const px = Number(priceVal);
+          if (!Number.isFinite(px) || px < minP || px > maxP) return;
+          const y = yOf(px);
+          ctx.save();
+          ctx.strokeStyle = color;
+          ctx.setLineDash([5, 4]);
+          ctx.lineWidth = 1.2;
+          ctx.beginPath();
+          ctx.moveTo(padL, y);
+          ctx.lineTo(W - padR, y);
+          ctx.stroke();
+          ctx.fillStyle = color;
+          ctx.fillText(label + " " + px.toFixed(decimals), padL + 6, y - 4);
+          ctx.restore();
+        };
+
+        drawSetupLine(setup?.stop_loss, "#ef4444", "SL");
+        if (Array.isArray(setup?.take_profit_targets) && setup.take_profit_targets.length) {
+          setup.take_profit_targets.forEach((t, idx) => drawSetupLine(t?.price, "#10b981", t?.label || ("TP" + (idx + 1))));
+        } else {
+          drawSetupLine(setup?.take_profit, "#10b981", "TP");
+        }
+      }
+
+      /* Dashed Support & Resistance Lines */
+      const drawSR = (lvls, color, prefix) => {
+        lvls.forEach((px, idx) => {
+          if (px < minP || px > maxP) return;
+          const y = yOf(px);
+          ctx.save();
+          ctx.strokeStyle = color;
+          ctx.setLineDash([3, 4]);
+          ctx.lineWidth = 1;
+          ctx.beginPath();
+          ctx.moveTo(padL, y);
+          ctx.lineTo(W - padR, y);
+          ctx.stroke();
+          ctx.fillStyle = color;
+          ctx.fillText(`${prefix}${idx + 1}`, W - padR - 24, y - 3);
+          ctx.restore();
+        });
+      };
+      drawSR(supports, "#14b8a6", "S");
+      drawSR(resistances, "#fb923c", "R");
+
+      /* OHLC Candlesticks & Tick Volume Histogram */
+      const bodyW = Math.max(2.5, Math.min(11, stepX * 0.68));
+      visible.forEach((c, i) => {
+        const o = num(c?.o), h = num(c?.h), l = num(c?.l), cl = num(c?.c), v = num(c?.v, 0);
+        const bull = cl >= o;
+        const color = bull ? "#10b981" : "#ef4444";
+        const cx = xOf(i);
+
+        ctx.strokeStyle = color;
+        ctx.lineWidth = 1.15;
+        ctx.beginPath();
+        ctx.moveTo(cx, yOf(h));
+        ctx.lineTo(cx, yOf(l));
+        ctx.stroke();
+
+        const yo = yOf(o);
+        const yc = yOf(cl);
+        const topY = Math.min(yo, yc);
+        const bh = Math.max(1.5, Math.abs(yc - yo));
+        ctx.fillStyle = color;
+        ctx.fillRect(cx - bodyW / 2, topY, bodyW, bh);
+
+        /* Tick volume bar */
+        const vh = (v / maxV) * Math.max(10, volH - 4);
+        ctx.fillStyle = bull ? "rgba(16, 185, 129, 0.42)" : "rgba(239, 68, 68, 0.42)";
+        ctx.fillRect(cx - bodyW / 2, volTop + volH - vh, bodyW, vh);
+      });
+
+      /* EMA 20 & EMA 50 Polylines */
+      const drawLine = (arr, color) => {
+        ctx.save();
+        ctx.strokeStyle = color;
+        ctx.lineWidth = 1.5;
+        ctx.beginPath();
+        arr.forEach((val, i) => {
+          const x = xOf(i);
+          const y = yOf(val);
+          if (i === 0) ctx.moveTo(x, y);
+          else ctx.lineTo(x, y);
+        });
+        ctx.stroke();
+        ctx.restore();
+      };
+      drawLine(ema20, "#38bdf8");
+      drawLine(ema50, "#f59e0b");
+
+      /* Time X-Axis Labels */
+      ctx.fillStyle = "#64748b";
+      const stride = Math.max(1, Math.floor(visible.length / 6));
+      for (let i = 0; i < visible.length; i += stride) {
+        const rawT = String(visible[i]?.t || "");
+        const shortT = rawT.length >= 16 ? rawT.slice(5, 16).replace("T", " ") : rawT.slice(0, 10);
+        ctx.fillText(shortT, xOf(i) - 24, H - 7);
+      }
+
+      /* Interactive Hover Crosshair */
+      if (state.hoverCandleIdx >= 0 && state.hoverCandleIdx < visible.length) {
+        const idx = state.hoverCandleIdx;
+        const hc = visible[idx];
+        const cx = xOf(idx);
+        const cy = yOf(num(hc?.c));
+
+        ctx.save();
+        ctx.strokeStyle = "rgba(148, 163, 184, 0.55)";
+        ctx.setLineDash([3, 3]);
+        ctx.beginPath();
+        ctx.moveTo(cx, padT);
+        ctx.lineTo(cx, H - padB);
+        ctx.moveTo(padL, cy);
+        ctx.lineTo(W - padR, cy);
+        ctx.stroke();
+        ctx.restore();
+
+        document.getElementById("chartHoverReadout").innerHTML = `
+          <span>${esc(hc?.t || '')}</span> &bull;
+          O <b>${fmtPrice(hc?.o, pair)}</b>
+          H <b class="text-green">${fmtPrice(hc?.h, pair)}</b>
+          L <b class="text-red">${fmtPrice(hc?.l, pair)}</b>
+          C <b class="text-accent">${fmtPrice(hc?.c, pair)}</b> &bull;
+          TickVol <b>${Math.round(num(hc?.v, 0))}</b> &bull;
+          EMA20 <span style="color:#38bdf8">${fmtPrice(ema20[idx], pair)}</span>
+          EMA50 <span style="color:#f59e0b">${fmtPrice(ema50[idx], pair)}</span>
+        `;
+      } else {
+        const lastIdx = visible.length - 1;
+        const lc = visible[lastIdx];
+        document.getElementById("chartHoverReadout").innerHTML = `
+          Latest (${esc(state.selectedTF)}):
+          O <b>${fmtPrice(lc?.o, pair)}</b>
+          H <b class="text-green">${fmtPrice(lc?.h, pair)}</b>
+          L <b class="text-red">${fmtPrice(lc?.l, pair)}</b>
+          C <b class="text-accent">${fmtPrice(lc?.c, pair)}</b> &bull;
+          TickVol <b>${Math.round(num(lc?.v, 0))}</b> &bull;
+          EMA20 <span style="color:#38bdf8">${fmtPrice(ema20[lastIdx], pair)}</span>
+          EMA50 <span style="color:#f59e0b">${fmtPrice(ema50[lastIdx], pair)}</span>
+        `;
+      }
+    }
+
+    /* ------------------------ Tab 2: Setups, Paper Ledger & Risk ------------------------ */
+    function renderPaperAndRiskTab(d) {
+      const pa = d?.paper_account || {};
+      const rc = d?.risk_config || {};
+      const halted = Boolean(pa?.paper_trading_halted);
+      const alerts = pa?.alerts || [];
+
+      const banner = document.getElementById("circuitBreakerBanner");
+      if (halted || alerts.length > 0) {
+        banner.innerHTML = `
+          <div class="circuit-banner circuit-halt">
+            <div>CIRCUIT-BREAKER ALERT: ${halted ? 'PAPER TRADING HALTED — ' : ''}${alerts.map(esc).join(' • ') || 'Risk threshold triggered'}</div>
+            <span class="pill pill-red">SAFEGUARD TRIGGERED</span>
+          </div>
+        `;
+      } else {
+        banner.innerHTML = `
+          <div class="circuit-banner circuit-ok">
+            <div>ALL INSTITUTIONAL CIRCUIT BREAKERS NOMINAL &bull; Paper-Trading Execution Only &bull; Mandatory Stop-Loss &bull; Zero Martingale</div>
+            <span class="pill pill-green">SAFEGUARDS ARMED &check;</span>
+          </div>
+        `;
+      }
+
+      const eq = num(pa?.equity_usd, 100000);
+      const peak = Math.max(eq, num(pa?.peak_equity_usd, 100000));
+      const ddPct = peak > 0 ? ((peak - eq) / peak) * 100 : 0;
+      const dPnl = num(pa?.daily_pnl_usd, 0);
+      const wPnl = num(pa?.weekly_pnl_usd, 0);
+
+      document.getElementById("paperAccountKpiGrid").innerHTML = `
+        <div class="kpi-card"><div class="k">Starting Capital</div><div class="v">${fmtUsd(pa?.starting_balance_usd ?? 100000)}</div><div class="s">Simulated Paper Desk</div></div>
+        <div class="kpi-card"><div class="k">Closed Balance</div><div class="v">${fmtUsd(pa?.balance_usd ?? 100000)}</div><div class="s">Realized Cash Equity</div></div>
+        <div class="kpi-card"><div class="k">Live Paper Equity</div><div class="v">${fmtUsd(eq)}</div><div class="s">Peak ${fmtUsd(peak)} (DD ${ddPct.toFixed(2)}%)</div></div>
+        <div class="kpi-card"><div class="k">Daily PnL</div><div class="v ${dPnl >= 0 ? 'text-green' : 'text-red'}">${fmtSignedUsd(dPnl)}</div><div class="s">Max Daily Loss ${fmtRawPct(rc?.max_daily_loss_pct ?? 2.0, 1)}</div></div>
+        <div class="kpi-card"><div class="k">Weekly PnL</div><div class="v ${wPnl >= 0 ? 'text-green' : 'text-red'}">${fmtSignedUsd(wPnl)}</div><div class="s">Max Weekly Loss ${fmtRawPct(rc?.max_weekly_loss_pct ?? 4.0, 1)}</div></div>
+        <div class="kpi-card"><div class="k">Consecutive Losses</div><div class="v ${num(pa?.consecutive_losses) >= 3 ? 'text-amber' : ''}">${num(pa?.consecutive_losses, 0)} / ${num(rc?.max_consecutive_losses, 4)}</div><div class="s">Auto-pause on limit</div></div>
+      `;
+
+      /* Populate Risk Form */
+      if (rc && Object.keys(rc).length) {
+        document.getElementById("inpRiskPerTrade").value = num(rc?.risk_per_trade_pct, 0.35);
+        document.getElementById("inpMaxDailyLoss").value = num(rc?.max_daily_loss_pct, 2.0);
+        document.getElementById("inpMaxWeeklyLoss").value = num(rc?.max_weekly_loss_pct, 4.0);
+        document.getElementById("inpMaxDrawdown").value = num(rc?.max_drawdown_pct, 6.0);
+        document.getElementById("inpMinRR").value = num(rc?.min_risk_reward, 1.6);
+        document.getElementById("inpMaxCorr").value = num(rc?.max_correlated_positions, 2);
+        document.getElementById("inpMaxConsecLoss").value = num(rc?.max_consecutive_losses, 4);
+      }
+
+      renderTradeSetups();
+      renderOpenAndClosedTrades(pa, d);
+    }
+
+    function renderTradeSetups() {
+      const setups = state.data?.trade_setups || [];
+      const filtered = setups.filter((s) => {
+        const a = String(s?.action || "").toUpperCase();
+        if (state.setupFilter === "ACTIONABLE") return a === "BUY" || a === "SELL";
+        if (state.setupFilter === "WAIT") return a !== "BUY" && a !== "SELL";
+        return true;
+      });
+
+      const wrap = document.getElementById("tradeSetupsContainer");
+      if (!filtered.length) {
+        wrap.innerHTML = `<div class="text-muted" style="padding:10px 0">No trade setups match the current filter (${esc(state.setupFilter)}).</div>`;
+        return;
+      }
+
+      wrap.innerHTML = filtered.map((s) => {
+        const pair = s?.pair || "EUR/USD";
+        const ez = Array.isArray(s?.entry_zone) && s.entry_zone.length === 2
+          ? `${fmtPrice(s.entry_zone[0], pair)} – ${fmtPrice(s.entry_zone[1], pair)}`
+          : fmtPrice(s?.entry_price, pair);
+        const tps = (s?.take_profit_targets || []).map((t) => `${esc(t?.label || 'TP')}: ${fmtPrice(t?.price, pair)}`).join(" | ")
+          || fmtPrice(s?.take_profit, pair);
+        const checks = Object.entries(s?.risk_checks || {});
+        const vetoReasons = s?.veto_reasons || [];
+
+        return `
+          <div class="setup-card">
+            <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:10px">
+              <div style="display:flex; align-items:center; gap:8px; flex-wrap:wrap">
+                <span class="mono" style="font-size:1.02rem; font-weight:800; color:#fff">${esc(pair)}</span>
+                <span class="pill ${actionPillClass(s?.action)}">${esc(s?.action || 'WAIT')}</span>
+                <span class="pill ${s?.risk_approved ? 'pill-green' : 'pill-amber'}">
+                  ${s?.risk_approved ? 'RISK APPROVED ✓' : (s?.veto_exercised ? 'RISK VETO EXERCISED' : 'STAND ASIDE / WAIT')}
+                </span>
+                <span class="pill ${regimePillClass(s?.market_regime)}">${esc(s?.market_regime || 'REGIME')}</span>
+                <span class="sub-pill">TF ${esc(s?.timeframe || 'H1/H4')}</span>
+                <span class="sub-pill">Hold ${esc(s?.expected_holding_period || '8-24h')}</span>
+              </div>
+              <div style="display:flex; align-items:center; gap:8px">
+                <span class="mono" style="font-size:0.76rem; color:var(--muted)">
+                  Prob <b class="text-accent">${fmtProbPct(s?.probability, 0)}</b> &bull; Conf <b>${fmtProbPct(s?.confidence, 0)}</b>
+                </span>
+                <button type="button" class="btn-secondary btn-sm" onclick="selectPair('${esc(pair)}', true)">Inspect Chart</button>
+              </div>
+            </div>
+
+            ${vetoReasons.length ? `
+              <div style="margin-top:8px; padding:6px 10px; background:var(--red-soft); border:1px solid rgba(239,68,68,0.4); border-radius:7px; font-size:0.75rem; color:#fca5a5">
+                <b>Risk Manager Veto Reasons:</b> ${vetoReasons.map(esc).join(" • ")}
+              </div>
+            ` : ""}
+
+            <div class="setup-levels-grid">
+              <div class="lvl-item"><div class="lk">Entry Zone / Trigger</div><div class="lv text-accent">${esc(ez)}</div></div>
+              <div class="lvl-item"><div class="lk">Mandatory Stop Loss</div><div class="lv text-red">${fmtPrice(s?.stop_loss, pair)}</div></div>
+              <div class="lvl-item"><div class="lk">Take Profit Targets</div><div class="lv text-green" style="font-size:0.77rem">${esc(tps)}</div></div>
+              <div class="lvl-item"><div class="lk">Reward : Risk</div><div class="lv">1 : ${num(s?.risk_reward_ratio, 0).toFixed(2)}</div></div>
+              <div class="lvl-item"><div class="lk">Position Size</div><div class="lv">${num(s?.position_size_units, 0).toLocaleString()} units</div></div>
+              <div class="lvl-item"><div class="lk">Account Risk</div><div class="lv">${fmtRawPct(s?.account_risk_pct, 2)} (${fmtUsd(s?.risk_amount_usd)})</div></div>
+            </div>
+
+            <div class="grid-2" style="gap:10px; font-size:0.76rem">
+              <div>
+                <div class="text-green" style="font-weight:700; margin-bottom:4px">WHY — Supporting Evidence</div>
+                <ul class="evidence-list bull">
+                  ${(s?.supporting_evidence || []).map((e) => `<li>&check; ${esc(e)}</li>`).join("") || `<li>Awaiting multi-pillar alignment</li>`}
+                </ul>
+              </div>
+              <div>
+                <div class="text-amber" style="font-weight:700; margin-bottom:4px">Conflicting Evidence &amp; Invalidation</div>
+                <ul class="evidence-list bear">
+                  ${(s?.conflicting_evidence || []).map((e) => `<li>&Delta; ${esc(e)}</li>`).join("")}
+                  ${s?.invalidation ? `<li><b class="text-red">Invalidation:</b> ${esc(s.invalidation)}</li>` : ""}
+                  ${(s?.upcoming_events || []).length ? `<li><b>Upcoming Events:</b> ${(s.upcoming_events || []).map(esc).join(", ")}</li>` : ""}
+                </ul>
+              </div>
+            </div>
+
+            ${checks.length ? `
+              <div class="risk-checks-row">
+                ${checks.map(([ck, cv]) => `
+                  <span class="pill ${cv ? 'pill-green' : 'pill-red'}">${cv ? '✓' : '✕'} ${esc(ck.replace(/_/g, ' '))}</span>
+                `).join("")}
+              </div>
+            ` : ""}
+          </div>
+        `;
+      }).join("");
+    }
+
+    function renderOpenAndClosedTrades(pa, d) {
+      const openList = pa?.open_trades || [];
+      const closedList = pa?.closed_trades || [];
+
+      document.getElementById("openTradesCountBadge").textContent = openList.length + " Open";
+      document.getElementById("closedTradesCountBadge").textContent = closedList.length + " Closed";
+
+      const openTbody = document.getElementById("openTradesTbody");
+      if (!openList.length) {
+        openTbody.innerHTML = `<tr><td colspan="7" class="text-muted">No open simulated positions.</td></tr>`;
+      } else {
+        openTbody.innerHTML = openList.map((t) => {
+          const tid = t?.trade_id || t?.id || t?.setup_id || "";
+          const pair = t?.pair || "EUR/USD";
+          const side = t?.action || t?.direction || t?.side || "BUY";
+          const entry = num(t?.entry_price ?? t?.entry, 0);
+          const liveMid = num(d?.pairs?.[pair]?.mid ?? t?.current_price, entry);
+          const sl = num(t?.stop_loss ?? t?.sl, entry);
+          const tp = num(t?.take_profit ?? t?.tp, entry);
+          const units = num(t?.position_size_units ?? t?.units, 10000);
+          const unr = t?.unrealized_pnl_usd !== undefined
+            ? num(t.unrealized_pnl_usd)
+            : ((String(side).toUpperCase() === "SELL" ? (entry - liveMid) : (liveMid - entry)) * units);
+
+          return `
+            <tr>
+              <td class="mono" style="font-size:0.72rem">${esc(tid)}</td>
+              <td class="mono" style="font-weight:700">${esc(pair)}</td>
+              <td><span class="pill ${actionPillClass(side)}">${esc(side)}</span> <span class="mono text-muted">${units.toLocaleString()}</span></td>
+              <td class="mono">${fmtPrice(entry, pair)}<br><span class="text-accent">${fmtPrice(liveMid, pair)}</span></td>
+              <td class="mono"><span class="text-red">${fmtPrice(sl, pair)}</span><br><span class="text-green">${fmtPrice(tp, pair)}</span></td>
+              <td class="mono ${unr >= 0 ? 'text-green' : 'text-red'}">${fmtSignedUsd(unr)}</td>
+              <td>
+                <div style="display:flex; gap:4px; flex-wrap:wrap">
+                  <button type="button" class="btn-secondary btn-sm" onclick="closePaperTrade('${esc(tid)}', ${liveMid})">Close @ Mkt</button>
+                  <button type="button" class="btn-green btn-sm" onclick="closePaperTrade('${esc(tid)}', ${tp})">Sim TP</button>
+                  <button type="button" class="btn-red btn-sm" onclick="closePaperTrade('${esc(tid)}', ${sl})">Sim SL</button>
+                </div>
+              </td>
+            </tr>
+          `;
+        }).join("");
+      }
+
+      const closedTbody = document.getElementById("closedTradesTbody");
+      if (!closedList.length) {
+        closedTbody.innerHTML = `<tr><td colspan="7" class="text-muted">No closed paper trades recorded yet.</td></tr>`;
+      } else {
+        closedTbody.innerHTML = closedList.slice(0, 30).map((c) => {
+          const pair = c?.pair || "EUR/USD";
+          const side = c?.action || c?.direction || c?.side || "--";
+          const pnl = num(c?.pnl_usd ?? c?.realized_pnl_usd, 0);
+          const rMult = num(c?.r_multiple ?? c?.pnl_r, 0);
+          return `
+            <tr>
+              <td class="mono" style="font-size:0.71rem">${esc(c?.trade_id || c?.id || '--')}</td>
+              <td class="mono" style="font-weight:700">${esc(pair)}</td>
+              <td><span class="pill ${actionPillClass(side)}">${esc(side)}</span></td>
+              <td class="mono">${fmtPrice(c?.entry_price ?? c?.entry, pair)} &rarr; ${fmtPrice(c?.exit_price ?? c?.exit, pair)}</td>
+              <td class="mono ${pnl >= 0 ? 'text-green' : 'text-red'}">${fmtSignedUsd(pnl)}</td>
+              <td class="mono ${rMult >= 0 ? 'text-green' : 'text-red'}">${rMult >= 0 ? '+' : ''}${rMult.toFixed(2)}R</td>
+              <td style="font-size:0.73rem; color:var(--muted)">${esc(c?.exit_reason || c?.lesson || c?.status || 'Closed')}</td>
+            </tr>
+          `;
+        }).join("");
+      }
+    }
+
+    /* ------------------------ Tab 3: Performance, Walk-Forward & Learning ------------------------ */
+    function renderSliceTable(sliceObjOrArr, firstColLabel) {
+      if (!sliceObjOrArr) return `<div class="text-muted" style="font-size:0.78rem">No slice telemetry available.</div>`;
+      let entries = [];
+      if (Array.isArray(sliceObjOrArr)) {
+        entries = sliceObjOrArr.map((item, idx) => [item?.name || item?.slice || item?.key || ("Bucket " + (idx + 1)), item]);
+      } else if (typeof sliceObjOrArr === "object") {
+        entries = Object.entries(sliceObjOrArr);
+      }
+      if (!entries.length) return `<div class="text-muted" style="font-size:0.78rem">No records in slice.</div>`;
+
+      const sampleVal = entries[0][1];
+      if (typeof sampleVal !== "object" || sampleVal === null) {
+        return `
+          <table>
+            <thead><tr><th>${esc(firstColLabel)}</th><th>Metric Value</th></tr></thead>
+            <tbody>${entries.map(([k, v]) => `<tr><td style="font-weight:700">${esc(k)}</td><td class="mono">${esc(v)}</td></tr>`).join("")}</tbody>
+          </table>
+        `;
+      }
+
+      const metricKeys = Array.from(new Set(entries.flatMap(([, obj]) => Object.keys(obj || {})))).slice(0, 6);
+      const formatCell = (k, val) => {
+        if (val === null || val === undefined) return "--";
+        if (typeof val === "number") {
+          if (/win_rate|prob|accuracy/i.test(k)) return fmtProbPct(val, 1);
+          if (/pct|drawdown/i.test(k)) return fmtRawPct(val, 2);
+          if (/usd|pnl/i.test(k)) return fmtSignedUsd(val);
+          if (/_r$|expectancy/i.test(k)) return (val >= 0 ? "+" : "") + val.toFixed(2) + "R";
+          return Number.isInteger(val) ? String(val) : val.toFixed(2);
+        }
+        return esc(val);
+      };
+
+      return `
+        <table>
+          <thead>
+            <tr>
+              <th>${esc(firstColLabel)}</th>
+              ${metricKeys.map((mk) => `<th>${esc(mk.replace(/_/g, " "))}</th>`).join("")}
+            </tr>
+          </thead>
+          <tbody>
+            ${entries.map(([sliceKey, obj]) => `
+              <tr>
+                <td class="mono" style="font-weight:700; color:#fff">${esc(sliceKey)}</td>
+                ${metricKeys.map((mk) => `<td class="mono">${formatCell(mk, obj?.[mk])}</td>`).join("")}
+              </tr>
+            `).join("")}
+          </tbody>
+        </table>
+      `;
+    }
+
+    function renderPerformanceTab(d) {
+      const pf = d?.performance || {};
+      const expR = num(pf?.expectancy_r, 0);
+
+      document.getElementById("perfKpiGrid").innerHTML = `
+        <div class="kpi-card"><div class="k">Total Trades</div><div class="v">${num(pf?.total_trades, 0)}</div><div class="s">Avg Win +${num(pf?.avg_win_r, 0).toFixed(2)}R / Loss ${num(pf?.avg_loss_r, 0).toFixed(2)}R</div></div>
+        <div class="kpi-card"><div class="k">Win Rate</div><div class="v">${fmtProbPct(pf?.win_rate, 1)}</div><div class="s">Realized Paper Ledger</div></div>
+        <div class="kpi-card"><div class="k">Expectancy (R)</div><div class="v ${expR >= 0 ? 'text-green' : 'text-red'}">${expR >= 0 ? '+' : ''}${expR.toFixed(2)}R</div><div class="s">Per-Trade Edge</div></div>
+        <div class="kpi-card"><div class="k">Profit Factor</div><div class="v">${num(pf?.profit_factor, 0).toFixed(2)}</div><div class="s">Gross Profit / Gross Loss</div></div>
+        <div class="kpi-card"><div class="k">Sharpe Ratio</div><div class="v text-green">${num(pf?.sharpe_ratio, 0).toFixed(2)}</div><div class="s">Risk-Adjusted Return</div></div>
+        <div class="kpi-card"><div class="k">Max Drawdown</div><div class="v text-amber">${fmtRawPct(pf?.max_drawdown_pct, 2)}</div><div class="s">Peak-to-Valley Equity</div></div>
+        <div class="kpi-card"><div class="k">Forecast Brier Score</div><div class="v">${num(pf?.forecast_brier_score, 0).toFixed(3)}</div><div class="s">Lower = Better Calibrated</div></div>
+        <div class="kpi-card"><div class="k">500-Run MC 95% Worst DD</div><div class="v text-amber">${fmtRawPct(pf?.mc_95_worst_drawdown_pct, 2)}</div><div class="s">Tail Drawdown Bound</div></div>
+        <div class="kpi-card"><div class="k">MC Prob(+50 Trades)</div><div class="v text-green">${fmtProbPct(pf?.mc_prob_positive_50_trades, 0)}</div><div class="s">500-Path Bootstrap</div></div>
+      `;
+
+      document.getElementById("sliceByPairWrap").innerHTML = renderSliceTable(pf?.by_pair, "Pair");
+      document.getElementById("sliceByTimeframeWrap").innerHTML = renderSliceTable(pf?.by_timeframe, "Timeframe");
+      document.getElementById("sliceByStrategyWrap").innerHTML = renderSliceTable(pf?.by_strategy, "Strategy");
+      document.getElementById("sliceByRegimeWrap").innerHTML = renderSliceTable(pf?.by_regime, "Market Regime");
+      document.getElementById("sliceDuringNewsWrap").innerHTML = renderSliceTable(pf?.during_news_events, "Liquidity Condition");
+
+      const proposals = pf?.learning_proposals || [];
+      const lpWrap = document.getElementById("learningProposalsWrap");
+      if (!proposals.length) {
+        lpWrap.innerHTML = `<div class="text-muted" style="font-size:0.8rem">No pending parameter proposals — current ensemble calibration within Brier &amp; drawdown tolerances.</div>`;
+      } else {
+        lpWrap.innerHTML = `
+          <div class="table-wrap">
+            <table>
+              <thead>
+                <tr>
+                  <th>Governance Status</th>
+                  <th>Scope / Trigger</th>
+                  <th>Post-Mortem Lesson / Diagnosis</th>
+                  <th>Candidate Adjustment</th>
+                  <th>Validation Requirement</th>
+                </tr>
+              </thead>
+              <tbody>
+                ${proposals.map((lp) => {
+                  if (typeof lp === "string") {
+                    return `<tr><td><span class="pill pill-amber">PENDING_VALIDATION</span></td><td>Portfolio</td><td colspan="3">${esc(lp)}</td></tr>`;
+                  }
+                  const status = lp?.status || "PENDING_VALIDATION";
+                  return `
+                    <tr>
+                      <td><span class="pill pill-amber">${esc(status)}</span></td>
+                      <td class="mono">${esc(lp?.pair || lp?.target || lp?.agent || lp?.trigger || 'Multi-Pair')}</td>
+                      <td>${esc(lp?.lesson || lp?.finding || lp?.reason || lp?.diagnosis || JSON.stringify(lp))}</td>
+                      <td class="mono" style="font-size:0.74rem; color:var(--accent)">${esc(lp?.proposed_change || lp?.proposal || lp?.adjustment || 'Weight recalibration')}</td>
+                      <td style="font-size:0.74rem; color:var(--muted)">${esc(lp?.validation_gate || 'OOS Walk-Forward + 500-Run MC Gate (Live Auto-Mutation Blocked)')}</td>
+                    </tr>
+                  `;
+                }).join("")}
+              </tbody>
+            </table>
+          </div>
+        `;
+      }
+    }
+
+    /* ------------------------ Tab 4: Calendar, News, Report (A-J) & Data Health ------------------------ */
+    function fmtCountdown(mins) {
+      if (mins === null || mins === undefined || Number.isNaN(Number(mins))) return "--";
+      const m = Math.round(Number(mins));
+      if (m < 0) return Math.abs(m) + "m ago";
+      if (m < 60) return "in " + m + "m";
+      const h = Math.floor(m / 60);
+      const rem = m % 60;
+      return `in ${h}h ${rem}m`;
+    }
+
+    function formatReportSectionValue(val) {
+      if (val === null || val === undefined) return `<span class="text-muted">No items</span>`;
+      if (typeof val === "string" || typeof val === "number" || typeof val === "boolean") {
+        return `<div style="font-size:0.81rem; color:var(--text-soft); white-space:pre-line">${esc(val)}</div>`;
+      }
+      if (Array.isArray(val)) {
+        if (!val.length) return `<span class="text-muted">None</span>`;
+        return `<ul class="evidence-list bull">${val.map((item) => {
+          if (typeof item === "object" && item !== null) {
+            const parts = Object.entries(item).map(([k, v]) => `<b>${esc(k)}:</b> ${esc(typeof v === 'object' ? JSON.stringify(v) : v)}`).join(" &bull; ");
+            return `<li>${parts}</li>`;
+          }
+          return `<li>${esc(item)}</li>`;
+        }).join("")}</ul>`;
+      }
+      if (typeof val === "object") {
+        return `<div style="display:grid; gap:5px; font-size:0.79rem">${
+          Object.entries(val).map(([k, v]) => `
+            <div style="padding:5px 8px; background:rgba(6,10,18,0.55); border-radius:6px">
+              <b class="text-accent">${esc(k.replace(/_/g, ' '))}:</b>
+              <span>${typeof v === 'object' ? esc(JSON.stringify(v)) : esc(v)}</span>
+            </div>
+          `).join("")
+        }</div>`;
+      }
+      return esc(String(val));
+    }
+
+    function renderMacroReportHealthTab(d) {
+      /* 1. Economic Calendar */
+      const cal = d?.economic_calendar || [];
+      const calTbody = document.getElementById("econCalendarTbody");
+      if (!cal.length) {
+        calTbody.innerHTML = `<tr><td colspan="8" class="text-muted">No scheduled macro releases in active window.</td></tr>`;
+      } else {
+        calTbody.innerHTML = cal.map((ev) => {
+          const imp = String(ev?.impact || "MEDIUM").toUpperCase();
+          const impClass = imp === "HIGH" ? "pill-red" : (imp === "MEDIUM" ? "pill-amber" : "pill-slate");
+          const sz = num(ev?.surprise_z, 0);
+          return `
+            <tr>
+              <td><span class="pill ${impClass}">${esc(imp)}</span></td>
+              <td class="mono"><b>${esc(ev?.currency || '--')}</b> <span class="text-muted">${esc(ev?.central_bank || '')}</span></td>
+              <td style="font-weight:600">${esc(ev?.event || '--')}</td>
+              <td class="mono ${num(ev?.minutes_until, 999) <= 60 && num(ev?.minutes_until, 999) >= 0 ? 'text-amber' : 'text-muted'}">
+                ${fmtCountdown(ev?.minutes_until)}
+              </td>
+              <td class="mono">${ev?.actual !== null && ev?.actual !== undefined ? esc(ev.actual) : '<span class="text-muted">Pending</span>'}</td>
+              <td class="mono">${esc(ev?.forecast ?? '--')}</td>
+              <td class="mono text-muted">${esc(ev?.previous ?? '--')}</td>
+              <td class="mono ${Math.abs(sz) >= 1.5 ? 'text-amber' : ''}">${sz >= 0 ? '+' : ''}${sz.toFixed(2)}&sigma;</td>
+            </tr>
+          `;
+        }).join("");
+      }
+
+      /* 2. News Feed */
+      const news = d?.news_feed || d?.news_wire?.headlines || [];
+      const newsWrap = document.getElementById("newsFeedContainer");
+      if (!news.length) {
+        newsWrap.innerHTML = `<div class="text-muted">No breaking headlines in buffer.</div>`;
+      } else {
+        newsWrap.innerHTML = news.map((n) => {
+          const sent = num(n?.sentiment, 0);
+          const sentClass = sent > 0.12 ? "pill-green" : (sent < -0.12 ? "pill-red" : "pill-slate");
+          return `
+            <div class="cs-row">
+              <div style="display:flex; justify-content:space-between; align-items:flex-start; gap:8px">
+                <div style="font-weight:700; font-size:0.82rem; color:#f1f5f9">${esc(n?.headline || '')}</div>
+                <span class="pill ${sentClass}">Sent ${sent >= 0 ? '+' : ''}${sent.toFixed(2)}</span>
+              </div>
+              <div style="display:flex; gap:6px; align-items:center; flex-wrap:wrap; margin-top:6px">
+                <span class="sub-pill">${esc(n?.source || 'Wire')}</span>
+                ${(n?.currencies || []).map((c) => `<span class="pill pill-blue">${esc(c)}</span>`).join("")}
+                <span class="pill ${n?.verified ? 'pill-green' : 'pill-amber'}">${n?.verified ? '✓ Verified' : 'Unverified'}</span>
+              </div>
+            </div>
+          `;
+        }).join("");
+      }
+
+      /* 3. Daily Institutional Report (A - J) */
+      const rep = d?.daily_report || {};
+      const sections = rep?.sections || {};
+      const secKeys = Object.keys(REPORT_TITLES);
+      document.getElementById("reportSectionNav").innerHTML = secKeys.map((k) => {
+        const shortLetter = k.charAt(0);
+        return `<a href="#rep_${k}" class="nav-link" style="padding:4px 9px; font-size:0.73rem">Section ${shortLetter}</a>`;
+      }).join("");
+
+      document.getElementById("dailyReportStructuredView").innerHTML = secKeys.map((k) => `
+        <div class="report-sec-card" id="rep_${k}">
+          <h3>${esc(REPORT_TITLES[k])}</h3>
+          ${formatReportSectionValue(sections?.[k])}
+        </div>
+      `).join("");
+
+      document.getElementById("dailyReportMarkdownView").textContent =
+        rep?.markdown || "No raw markdown string attached to daily_report.";
+
+      /* 4. Data Sources Health Audit */
+      const feeds = d?.data_sources_health || [];
+      const healthyCount = feeds.filter((f) => String(f?.status || "").toUpperCase() === "HEALTHY").length;
+      document.getElementById("dataHealthSummaryPill").textContent = `${healthyCount} / ${feeds.length} Healthy`;
+
+      const modePill = (m) => {
+        const u = String(m || "").toUpperCase();
+        if (u === "LIVE_API") return "pill-green";
+        if (u === "PUBLIC_FEED") return "pill-blue";
+        if (u === "CURATED_SNAPSHOT") return "pill-amber";
+        return "pill-purple";
+      };
+
+      const dhTbody = document.getElementById("dataHealthTbody");
+      if (!feeds.length) {
+        dhTbody.innerHTML = `<tr><td colspan="9" class="text-muted">No feed audit entries available.</td></tr>`;
+      } else {
+        dhTbody.innerHTML = feeds.map((f) => {
+          const st = String(f?.status || "HEALTHY").toUpperCase();
+          return `
+            <tr>
+              <td style="font-weight:700; color:#fff">${esc(f?.name || f?.id || '--')}</td>
+              <td>${esc(f?.provider || '--')}</td>
+              <td><span class="pill ${modePill(f?.mode)}">${esc(f?.mode || 'QUANT_PROXY')}</span></td>
+              <td class="mono text-accent">${fmtProbPct(f?.quality_score, 0)}</td>
+              <td><span class="pill ${st === 'HEALTHY' ? 'pill-green' : 'pill-amber'}">${esc(st)}</span></td>
+              <td style="font-size:0.73rem; color:var(--muted)">${esc(f?.api_limits || '--')}</td>
+              <td style="font-size:0.73rem">${esc(f?.cost || '--')}</td>
+              <td style="font-size:0.73rem; color:var(--muted)">${esc(f?.licensing || '--')}</td>
+              <td style="font-size:0.73rem; color:var(--muted)">${esc(f?.historical_availability || '--')}</td>
+            </tr>
+          `;
+        }).join("");
+      }
+    }
+
+    function toggleRawMarkdownReport() {
+      state.showRawMarkdown = !state.showRawMarkdown;
+      document.getElementById("dailyReportStructuredView").style.display = state.showRawMarkdown ? "none" : "block";
+      document.getElementById("dailyReportMarkdownView").style.display = state.showRawMarkdown ? "block" : "none";
+    }
+
+    async function copyReportMarkdown() {
+      const md = state.data?.daily_report?.markdown || "";
+      if (!md) {
+        showToast("No markdown content to copy.", true);
+        return;
+      }
+      try {
+        await navigator.clipboard.writeText(md);
+        showToast("10-Section Daily Forex Report copied to clipboard.");
+      } catch (_) {
+        showToast("Clipboard permission unavailable — toggle Markdown view to copy manually.", true);
+      }
+    }
+
+    /* ------------------------ Canvas Mouse Crosshair & Resize ------------------------ */
+    function initCanvasInteractions() {
+      const canvas = document.getElementById("fxCandleCanvas");
+      if (!canvas) return;
+
+      canvas.addEventListener("mousemove", (ev) => {
+        const g = state.chartGeom;
+        if (!g || !g.visible.length) return;
+        const rect = canvas.getBoundingClientRect();
+        const mx = ev.clientX - rect.left;
+        if (mx < g.padL || mx > g.W - g.padR) {
+          if (state.hoverCandleIdx !== -1) {
+            state.hoverCandleIdx = -1;
+            drawCandlestickChart();
+          }
+          return;
+        }
+        const idx = Math.max(0, Math.min(g.visible.length - 1, Math.floor((mx - g.padL) / g.stepX)));
+        if (idx !== state.hoverCandleIdx) {
+          state.hoverCandleIdx = idx;
+          drawCandlestickChart();
+        }
+      });
+
+      canvas.addEventListener("mouseleave", () => {
+        if (state.hoverCandleIdx !== -1) {
+          state.hoverCandleIdx = -1;
+          drawCandlestickChart();
+        }
+      });
+
+      window.addEventListener("resize", () => {
+        if (document.getElementById("tab-desk").classList.contains("active")) {
+          drawCandlestickChart();
+        }
+      });
+    }
+
+    document.addEventListener("DOMContentLoaded", () => {
+      initCanvasInteractions();
+      loadDashboard();
+    });
+  </script>
+</body>
+</html>
