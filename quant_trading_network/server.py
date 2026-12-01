@@ -231,18 +231,26 @@ class QuantNetworkService:
             cur_r = (sign * (cur_px - entry)) / max(one_r_dist, 1e-9)
             decimals = 3 if "JPY" in inst else (5 if inst in ("EURUSD", "GBPUSD") else 2)
 
-            if cur_r >= 1.80:
-                lock_sl = round(entry + sign * (1.00 * one_r_dist), decimals)
+            if cur_r >= 1.95:
+                lock_sl = round(entry + sign * (1.40 * one_r_dist), decimals)
+                ext_tp = round(entry + sign * (3.25 * one_r_dist), decimals)
+                new_tp = ext_tp if (direction == "BUY" and ext_tp > tp_f) or (direction == "SELL" and ext_tp < tp_f) else tp_f
+                better = (direction == "BUY" and lock_sl > sl_f + 1e-6) or (direction == "SELL" and lock_sl < sl_f - 1e-6)
+                if better and self.orchestrator.broker.update_open_position_sl_tp(deal_id, lock_sl, new_tp):
+                    managed_actions += 1
+                    print(f"[AI-TradeManager] Stage-3 Runner on {inst} ({deal_id}): SL -> {lock_sl} (+1.40R locked), TP -> {new_tp} (live={cur_r:+.2f}R)")
+            elif cur_r >= 1.45:
+                lock_sl = round(entry + sign * (0.85 * one_r_dist), decimals)
                 better = (direction == "BUY" and lock_sl > sl_f + 1e-6) or (direction == "SELL" and lock_sl < sl_f - 1e-6)
                 if better and self.orchestrator.broker.update_open_position_sl_tp(deal_id, lock_sl, tp_f):
                     managed_actions += 1
-                    print(f"[AI-TradeManager] Trailed {inst} ({deal_id}) SL -> {lock_sl} to lock +1.0R (live={cur_r:+.2f}R)")
-            elif cur_r >= 1.00:
+                    print(f"[AI-TradeManager] Stage-2 Trail on {inst} ({deal_id}): SL -> {lock_sl} to lock +0.85R (live={cur_r:+.2f}R)")
+            elif cur_r >= 0.85:
                 be_sl = round(entry + sign * (0.15 * one_r_dist), decimals)
                 better = (direction == "BUY" and be_sl > sl_f + 1e-6) or (direction == "SELL" and be_sl < sl_f - 1e-6)
                 if better and self.orchestrator.broker.update_open_position_sl_tp(deal_id, be_sl, tp_f):
                     managed_actions += 1
-                    print(f"[AI-TradeManager] Protected {inst} ({deal_id}) SL -> breakeven+0.15R ({be_sl}) at {cur_r:+.2f}R")
+                    print(f"[AI-TradeManager] Stage-1 Protection on {inst} ({deal_id}): SL -> breakeven+0.15R ({be_sl}) at {cur_r:+.2f}R")
             elif cur_r <= -0.55 and inst in INSTRUMENT_CATALOG:
                 try:
                     ctx_chk = fetch_live_capital_market_context(inst, Timeframe.H1, self.orchestrator.broker)
@@ -701,7 +709,10 @@ def make_http_handler(service: QuantNetworkService):
             self.send_header("Cache-Control", "no-store")
             self.send_header("Access-Control-Allow-Origin", "*")
             self.end_headers()
-            self.wfile.write(body)
+            try:
+                self.wfile.write(body)
+            except (BrokenPipeError, ConnectionAbortedError, ConnectionResetError):
+                pass
 
         def do_OPTIONS(self) -> None:
             self.send_response(204)

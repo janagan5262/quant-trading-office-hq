@@ -211,8 +211,10 @@ class ChiefIntelligenceOrchestrator:
             )
 
         # ------------------------------------------------------------------
-        # STEP 6 — STRATEGY SELECTION (Team 5)
+        # STEP 6 — STRATEGY SELECTION (Team 5, informed by live realized ledger)
         # ------------------------------------------------------------------
+        mistake_state = self.db.get_mistake_prevention_state(cooldown_minutes=180)
+        shared_state["live_strategy_stats"] = mistake_state.get("strategy_stats", {})
         for s_agent in self.registry.get_strategy_agents(deep_research=deep_research):
             rep = s_agent.analyze(ctx, shared_state)
             all_reports.append(rep)
@@ -287,6 +289,8 @@ class ChiefIntelligenceOrchestrator:
                 {"US100", "US500"},
                 {"BTCUSD", "ETHUSD"},
                 {"NVDA", "TSLA", "AAPL"},
+                {"EURJPY", "GBPJPY"},
+                {"AUDUSD", "USDCAD"},
             )
             open_insts = {str(p.get("instrument", "")) for p in ctx.portfolio.open_positions}
             for cluster in correlated_clusters:

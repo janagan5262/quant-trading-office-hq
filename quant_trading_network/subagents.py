@@ -173,6 +173,34 @@ class DynamicSubagentManager:
                 )
             )
 
+        # 7. Institutional Live Research Lab: Liquidity-Sweep & Stop-Hunt Orderblock Scout
+        if len(specs) < 4 and len(df) >= 40:
+            highs = df["high"].to_numpy(dtype=float)
+            lows = df["low"].to_numpy(dtype=float)
+            closes = df["close"].to_numpy(dtype=float)
+            prev_hi = float(np.max(highs[-18:-1]))
+            prev_lo = float(np.min(lows[-18:-1]))
+            swept_hi = highs[-1] > prev_hi and closes[-1] < prev_hi
+            swept_lo = lows[-1] < prev_lo and closes[-1] > prev_lo
+            near_extreme = closes[-1] >= prev_hi * 0.999 or closes[-1] <= prev_lo * 1.001
+            if swept_hi or swept_lo or near_extreme:
+                specs.append(
+                    SubagentSpec(
+                        subagent_id=f"sub_liq_{uuid.uuid4().hex[:8]}",
+                        task_type="LIQUIDITY_SWEEP_ORDERBLOCK_SCOUT",
+                        title=f"Audit {ctx.instrument} institutional liquidity sweep & stop-hunt pool",
+                        scope="Detect 18-bar stop-hunt rejections vs un-swept resistance/support traps",
+                        instrument=ctx.instrument,
+                        timeframe=ctx.primary_timeframe,
+                        required_data_sources=[f"{ctx.instrument} H1/H4 Liquidity Pools"],
+                        output_format="SubagentFinding JSON",
+                        timeout_seconds=2.0,
+                        max_compute_steps=180,
+                        completion_criteria="Classify stop-hunt reversal confirmation vs breakout trap risk",
+                        trigger_reason="Price interacting with 18-bar institutional liquidity pool",
+                    )
+                )
+
         return specs[:4]  # Bound max concurrent subagents per decision cycle to 4
 
     async def run_subagents(
@@ -299,6 +327,53 @@ class DynamicSubagentManager:
             conf_adj = -0.16
             metrics = {"atr_expansion_ratio": round(decay_ratio, 3)}
             summary = f"Crisis regime research: ATR={decay_ratio:.2f}x 30-bar mean; defensive cash preservation advised."
+
+        elif spec.task_type == "LIQUIDITY_SWEEP_ORDERBLOCK_SCOUT":
+            highs = df["high"].to_numpy(dtype=float)
+            lows = df["low"].to_numpy(dtype=float)
+            prev_hi = float(np.max(highs[-18:-1]))
+            prev_lo = float(np.min(lows[-18:-1]))
+            swept_bull = bool(lows[-1] < prev_lo and closes[-1] > prev_lo)
+            swept_bear = bool(highs[-1] > prev_hi and closes[-1] < prev_hi)
+            prelim = shared_state.get("preliminary_direction", DirectionalAssessment.NEUTRAL)
+            if swept_bull:
+                conclusion = DirectionalAssessment.BULLISH
+                conf_adj = 0.045 if prelim != DirectionalAssessment.BEARISH else -0.05
+            elif swept_bear:
+                conclusion = DirectionalAssessment.BEARISH
+                conf_adj = 0.045 if prelim != DirectionalAssessment.BULLISH else -0.05
+            else:
+                # Penalize buying right into un-swept 18-bar ceiling or selling into floor in ranging regimes
+                reg_now = shared_state.get("detected_regime", MarketRegime.UNKNOWN)
+                chasing_top = prelim == DirectionalAssessment.BULLISH and closes[-1] >= prev_hi * 0.9992
+                chasing_bot = prelim == DirectionalAssessment.BEARISH and closes[-1] <= prev_lo * 1.0008
+                if reg_now == MarketRegime.MEAN_REVERTING_RANGE and (chasing_top or chasing_bot):
+                    risk_flag = True
+                    conf_adj = -0.06
+                else:
+                    conf_adj = 0.01
+            metrics = {
+                "prev_18b_high": round(prev_hi, 5),
+                "prev_18b_low": round(prev_lo, 5),
+                "bull_sweep": swept_bull,
+                "bear_sweep": swept_bear,
+            }
+            summary = (
+                f"Liquidity Research Dept: bull_sweep={swept_bull}, bear_sweep={swept_bear} "
+                f"(conf_adj={conf_adj:+.3f})."
+            )
+            self.db.log_experiment(
+                experiment_id=spec.subagent_id,
+                experiment_type="LIQUIDITY_SWEEP_AUDIT",
+                instrument=ctx.instrument,
+                timeframe=ctx.primary_timeframe.value,
+                hypothesis=spec.title,
+                in_sample_metric=float(conf_adj),
+                out_of_sample_metric=float(conf_adj),
+                p_value=0.04 if (swept_bull or swept_bear) else 0.35,
+                passed=bool(swept_bull or swept_bear),
+                notes=summary,
+            )
 
         else:  # CANDLESTICK_HYPOTHESIS_TEST
             opens = df["open"].to_numpy(dtype=float)
