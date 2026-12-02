@@ -28,6 +28,7 @@ from __future__ import annotations
 
 import asyncio
 import json
+import os
 import shutil
 import socket
 import subprocess
@@ -170,7 +171,8 @@ class QuantNetworkService:
                 sign = 1.0 if str(row.get("direction", "BUY")) == "BUY" else -1.0
                 stop_dist = max(abs(entry_px - sl_px), 1e-9)
                 realized_r = float(max(-2.0, min(4.0, (sign * (exit_px - entry_px)) / stop_dist)))
-                pnl_usd = float(sign * (exit_px - entry_px) * units)
+                quote_to_usd = 0.0064 if inst.endswith("JPY") else (0.72 if inst.endswith("CAD") else 1.0)
+                pnl_usd = float(sign * (exit_px - entry_px) * units * quote_to_usd)
                 with self._eval_lock:
                     self.orchestrator.evaluate_closed_demo_trade(
                         deal_id=did,
@@ -210,7 +212,8 @@ class QuantNetworkService:
                 continue
             deal_id = str(po.get("dealId") or "")
             epic = str(mk.get("epic") or "")
-            inst = epic_to_inst.get(epic, epic)
+            epic_norm = epic.removesuffix("_ZERO")
+            inst = epic_to_inst.get(epic, epic_to_inst.get(epic_norm, epic_norm))
             direction = str(po.get("direction") or "BUY").upper()
             entry = float(po.get("level") or 0.0)
             sl = po.get("stopLevel")
@@ -251,7 +254,29 @@ class QuantNetworkService:
                 if better and self.orchestrator.broker.update_open_position_sl_tp(deal_id, be_sl, tp_f):
                     managed_actions += 1
                     print(f"[AI-TradeManager] Stage-1 Protection on {inst} ({deal_id}): SL -> breakeven+0.15R ({be_sl}) at {cur_r:+.2f}R")
-            elif cur_r <= -0.55 and inst in INSTRUMENT_CATALOG:
+            elif cur_r >= 0.30 and inst in INSTRUMENT_CATALOG:
+                # Mean-Reversion Equilibrium Stall / Rollover Harvester (prevents AAPL-style +0.32R -> -1.0R round-trips)
+                try:
+                    ctx_m = fetch_live_capital_market_context(inst, Timeframe.H1, self.orchestrator.broker)
+                    closes_m = ctx_m.primary_df["close"].to_numpy(dtype=float)
+                    ema20_m = float(closes_m[-20:].mean()) if len(closes_m) >= 20 else entry
+                    crossed_mean = (direction == "BUY" and cur_px >= ema20_m) or (direction == "SELL" and cur_px <= ema20_m)
+                    rolling_over = len(closes_m) >= 3 and (
+                        (direction == "BUY" and closes_m[-1] < closes_m[-2])
+                        or (direction == "SELL" and closes_m[-1] > closes_m[-2])
+                    )
+                    if crossed_mean and rolling_over:
+                        be_early = round(entry + sign * (0.05 * one_r_dist), decimals)
+                        better_e = (direction == "BUY" and be_early > sl_f + 1e-6) or (direction == "SELL" and be_early < sl_f - 1e-6)
+                        if better_e and self.orchestrator.broker.update_open_position_sl_tp(deal_id, be_early, tp_f):
+                            managed_actions += 1
+                            print(
+                                f"[AI-TradeManager] Equilibrium Stall Guard on {inst} ({deal_id}): "
+                                f"SL -> breakeven+0.05R ({be_early}) after mean touch at {cur_r:+.2f}R"
+                            )
+                except Exception:
+                    pass
+            elif cur_r <= -0.45 and inst in INSTRUMENT_CATALOG:
                 try:
                     ctx_chk = fetch_live_capital_market_context(inst, Timeframe.H1, self.orchestrator.broker)
                     with self._eval_lock:
@@ -259,7 +284,7 @@ class QuantNetworkService:
                     opp = (direction == "BUY" and dec_chk.direction == "BEARISH") or (
                         direction == "SELL" and dec_chk.direction == "BULLISH"
                     )
-                    if opp and dec_chk.expected_probability >= 0.62:
+                    if opp and dec_chk.expected_probability >= 0.58:
                         if self.orchestrator.broker.close_open_position(deal_id):
                             managed_actions += 1
                             print(
@@ -992,7 +1017,9 @@ def run_http_server(
     auto_pilot: bool = True,
     auto_interval_seconds: int = 300,
 ) -> None:
-    resolved_db = db_path or (Path(__file__).resolve().parent / "data" / "quant_intelligence.db")
+    data_dir = Path(os.environ["QUANT_DATA_DIR"]) if os.environ.get("QUANT_DATA_DIR") else (Path(__file__).resolve().parent / "data")
+    data_dir.mkdir(parents=True, exist_ok=True)
+    resolved_db = db_path or (data_dir / "quant_intelligence.db")
     service = QuantNetworkService(
         db_path=resolved_db,
         auto_pilot_enabled=auto_pilot,

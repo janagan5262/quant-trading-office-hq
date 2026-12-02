@@ -265,6 +265,12 @@ class ChiefIntelligenceOrchestrator:
         mistake_state = self.db.get_mistake_prevention_state(cooldown_minutes=180)
         learned_blocks: List[str] = []
         if selected_strategy is not None:
+            if len(ctx.portfolio.open_positions) >= 5:
+                learned_blocks.append(
+                    f"[PORTFOLIO CONCENTRATION CAP] Already holding {len(ctx.portfolio.open_positions)} open positions "
+                    f"(strict max = 5 concurrent positions for controlled multi-trade growth)."
+                )
+
             cd_info = mistake_state.get("cooldowns", {}).get(ctx.instrument)
             if cd_info is not None:
                 learned_blocks.append(
@@ -275,7 +281,7 @@ class ChiefIntelligenceOrchestrator:
             strat_stat = mistake_state.get("strategy_stats", {}).get(selected_strategy.strategy_id)
             if (
                 strat_stat is not None
-                and int(strat_stat["count"]) >= 4
+                and int(strat_stat["count"]) >= 3
                 and float(strat_stat["avg_r"]) < -0.30
                 and not (regime.value == "TRENDING_LOW_VOL" and agg.calibrated_probability >= 0.65)
             ):
