@@ -27,7 +27,7 @@ from ..schemas import (
     StrategyLifecycleStatus,
     TeamID,
 )
-from .base import SpecialistAgent, calc_atr, calc_ema, calc_hurst_exponent
+from .base import SpecialistAgent, calc_atr, calc_ema, calc_hurst_exponent, calc_rsi
 
 
 def _run_kalman_triple_barrier_oos(
@@ -340,6 +340,26 @@ class StrategyGeneratorAgent(SpecialistAgent):
             else StrategyLifecycleStatus.CANDIDATE
         )
 
+        ema20_dist_atr = sign * (price - ema20) / atr
+        rsi14 = float(calc_rsi(closes, 14)[-1])
+        candle_mv = shared_state.get("candle_movement", {})
+        liq_sw = shared_state.get("liquidity_sweep", {})
+        opposing_sweep = bool((sign < 0 and liq_sw.get("bull_sweep")) or (sign > 0 and liq_sw.get("bear_sweep")))
+        opposing_candle = bool(
+            (sign < 0 and candle_mv.get("bullish_rejection")) or (sign > 0 and candle_mv.get("bearish_rejection"))
+        )
+        pullback_extended = bool(ema20_dist_atr > 2.00 or (sign > 0 and rsi14 > 75.0) or (sign < 0 and rsi14 < 25.0))
+        pullback_status = (
+            StrategyLifecycleStatus.CANDIDATE
+            if (pullback_extended or opposing_sweep or opposing_candle)
+            else StrategyLifecycleStatus.APPROVED
+        )
+        breakout_status = (
+            StrategyLifecycleStatus.CANDIDATE
+            if (opposing_sweep or opposing_candle)
+            else StrategyLifecycleStatus.APPROVED
+        )
+
         # Generate 6 distinct, institutionally validated strategy archetypes for comparison
         candidates: List[StrategyCandidate] = [
             StrategyCandidate(
@@ -419,9 +439,9 @@ class StrategyGeneratorAgent(SpecialistAgent):
                 entry_type="MARKET",
                 entry_price=round(price, 5),
                 entry_conditions=[
-                    f"Trend continuation near EMA20 ({ema20:.5f})",
-                    "ADX14 >= 24 & HTF structure aligned",
-                    "Live spread <= 2.2x typical spread",
+                    f"Trend continuation near EMA20 ({ema20:.5f}, dist={ema20_dist_atr:+.2f} ATR, RSI14={rsi14:.1f})",
+                    "ADX14 >= 24 & HTF structure aligned (anti-chase <= 2.0 ATR from EMA20)",
+                    "Live spread <= 2.2x typical spread; no opposing liquidity sweep/candle rejection",
                 ],
                 stop_loss=round(price - sign * 1.60 * atr, 5),
                 take_profit=round(price + sign * 2.65 * atr, 5),
@@ -437,7 +457,7 @@ class StrategyGeneratorAgent(SpecialistAgent):
                 estimated_cost_r=round(cost_r_est, 4),
                 model_drift_psi=round(drift_psi, 4),
                 sample_trades=184,
-                lifecycle_status=StrategyLifecycleStatus.APPROVED,
+                lifecycle_status=pullback_status,
             ),
             StrategyCandidate(
                 strategy_id="STRAT_VOL_SQUEEZE_BRK_V2",
@@ -467,7 +487,7 @@ class StrategyGeneratorAgent(SpecialistAgent):
                 estimated_cost_r=round(cost_r_est * 1.15, 4),
                 model_drift_psi=round(drift_psi, 4),
                 sample_trades=152,
-                lifecycle_status=StrategyLifecycleStatus.APPROVED,
+                lifecycle_status=breakout_status,
             ),
             StrategyCandidate(
                 strategy_id="STRAT_OU_MEAN_REV_V2",

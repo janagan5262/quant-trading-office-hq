@@ -160,7 +160,7 @@ class ChiefIntelligenceOrchestrator:
         # STEP 2 & STEP 3 — SELECTIVE SPECIALIST ACTIVATION & EVIDENCE REPORTS
         # ------------------------------------------------------------------
         deep_research = bool(
-            opp_score >= 0.92
+            opp_score >= 1.25
             or regime == MarketRegime.CRISIS_VOL_SHOCK
             or ctx.macro.geopolitical_stress_index >= 0.65
             or force_full_pipeline

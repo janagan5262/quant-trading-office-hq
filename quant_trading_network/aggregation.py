@@ -211,18 +211,23 @@ class DeCorrelatedEvidenceAggregator:
         else:
             disagreement_index = 0.0
 
-        # Apply disagreement shrinkage and sign-preserving subagent risk dampening
-        base_lo = log_odds_sum * (1.0 - 0.55 * disagreement_index)
+        # Concave saturation prevents linear log-odds overflow, then apply disagreement, drift & subagent risk penalties
+        if abs(log_odds_sum) > 1e-9:
+            compressed_lo = math.copysign(1.25 * math.tanh(abs(log_odds_sum) / 1.85), log_odds_sum)
+        else:
+            compressed_lo = 0.0
+        base_lo = compressed_lo * (1.0 - 0.55 * disagreement_index)
+        drift_penalty = min(0.22, max(0.0, (model_drift_psi - 0.30) * 0.34))
         if abs(base_lo) > 1e-9:
             sign_lo = 1.0 if base_lo > 0 else -1.0
-            shrunk_log_odds = sign_lo * max(0.0, abs(base_lo) + subagent_conf_adj)
+            shrunk_log_odds = sign_lo * max(0.0, abs(base_lo) - drift_penalty + subagent_conf_adj)
         else:
             shrunk_log_odds = 0.0
         decorrelated_signal = float(np.tanh(shrunk_log_odds))
 
         # Calibrated directional win probability (for the dominant direction)
-        p_dominant = float(1.0 / (1.0 + math.exp(-abs(shrunk_log_odds) * 1.35)))
-        p_dominant = float(np.clip(p_dominant, 0.50, 0.82))
+        p_dominant = float(1.0 / (1.0 + math.exp(-abs(shrunk_log_odds) * 1.18)))
+        p_dominant = float(np.clip(p_dominant, 0.50, 0.76))
 
         # Disagreement descriptions across clusters
         disagreements: List[str] = []
@@ -234,8 +239,8 @@ class DeCorrelatedEvidenceAggregator:
             )
 
         threshold = REGIME_CALIBRATED_THRESHOLDS.get(regime, 0.58)
-        # Expected gross return in R assuming standard ~1.95 R:R payoff geometry
-        expected_gross_r = p_dominant * 1.95 - (1.0 - p_dominant) * 1.0
+        # Expected gross return in R assuming realistic conservative payoff geometry
+        expected_gross_r = p_dominant * 1.80 - (1.0 - p_dominant) * 1.0
         expected_net_r = expected_gross_r - estimated_cost_r
         model_uncertainty = float(np.mean(uncertainties)) if uncertainties else 0.55
 

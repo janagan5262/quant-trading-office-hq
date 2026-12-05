@@ -85,6 +85,42 @@ class BearCaseAgent(SpecialistAgent):
             severity += 0.22
             counter_points.append(f"High specialist disagreement entropy ({disagreement_idx:.2f}) undermines consensus.")
 
+        liq_sw = shared_state.get("liquidity_sweep", {})
+        if proposed_dir == DirectionalAssessment.BEARISH and liq_sw.get("bull_sweep"):
+            severity += 0.26
+            counter_points.append("Opposing bullish 18-bar stop-hunt sweep contradicts BEARISH breakdown.")
+        elif proposed_dir == DirectionalAssessment.BULLISH and liq_sw.get("bear_sweep"):
+            severity += 0.26
+            counter_points.append("Opposing bearish 18-bar stop-hunt sweep contradicts BULLISH breakout.")
+
+        candle_mv = shared_state.get("candle_movement", {})
+        if proposed_dir == DirectionalAssessment.BEARISH and candle_mv.get("bullish_rejection"):
+            severity += 0.24
+            counter_points.append(
+                f"Active bullish candle rejection ({candle_mv.get('pattern', 'REJECTION')}, CLV={candle_mv.get('clv', 0.5)}) opposes short thesis."
+            )
+        elif proposed_dir == DirectionalAssessment.BULLISH and candle_mv.get("bearish_rejection"):
+            severity += 0.24
+            counter_points.append(
+                f"Active bearish candle rejection ({candle_mv.get('pattern', 'REJECTION')}, CLV={candle_mv.get('clv', 0.5)}) opposes long thesis."
+            )
+
+        sr_lvl = shared_state.get("sr_levels", {})
+        if sr_lvl:
+            room_up = float(sr_lvl.get("room_up_atr", 99.0))
+            room_dn = float(sr_lvl.get("room_dn_atr", 99.0))
+            if proposed_dir == DirectionalAssessment.BULLISH and room_up < 0.70:
+                severity += 0.18
+                counter_points.append(f"HVN/swing resistance only {room_up:.2f} ATR above limits upside R:R.")
+            elif proposed_dir == DirectionalAssessment.BEARISH and room_dn < 0.70:
+                severity += 0.18
+                counter_points.append(f"HVN/swing support only {room_dn:.2f} ATR below limits downside R:R.")
+
+        drift_psi = float(shared_state.get("model_drift_psi", 0.08))
+        if drift_psi >= 0.50:
+            severity += 0.18
+            counter_points.append(f"Severe covariate shift active (model_drift_psi={drift_psi:.2f} >= 0.50).")
+
         severity = float(np.clip(severity, 0.05, 0.95))
         shared_state["bear_case_severity"] = severity
 

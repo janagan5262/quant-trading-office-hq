@@ -621,25 +621,30 @@ class QuantNetworkService:
                         "upl": float(upl_raw or 0.0),
                     }
                 )
+            pos_upl_sum = sum(item["upl"] for item in flattened_positions)
             raw_bal = summary.get("balance", {})
             if isinstance(raw_bal, dict):
                 # In Capital.com REST v1, `balance` is already Equity (`deposit + profitLoss`)
                 bal_num = float(raw_bal.get("balance", 20_000.0) or 20_000.0)
                 dep_num = float(raw_bal.get("deposit", bal_num) or bal_num)
-                upl_total = float(
-                    raw_bal.get("profitLoss", sum(item["upl"] for item in flattened_positions)) or 0.0
-                )
+                upl_total = float(raw_bal.get("profitLoss", pos_upl_sum) or 0.0)
                 available = float(raw_bal.get("available", bal_num) or bal_num)
             else:
                 bal_num = float(raw_bal or 20_000.0)
                 dep_num = bal_num
                 upl_total = float(
-                    summary.get("profitLoss", summary.get("upl", sum(item["upl"] for item in flattened_positions)))
-                    or 0.0
+                    summary.get("profitLoss", summary.get("upl", pos_upl_sum)) or 0.0
                 )
                 available = float(summary.get("available", bal_num) or bal_num)
 
-            equity = float(summary.get("equity", bal_num) or bal_num)
+            if flattened_positions and abs(upl_total) < 1e-6 and abs(pos_upl_sum) > 1e-6:
+                upl_total = pos_upl_sum
+
+            equity = float(summary.get("equity", 0.0) or 0.0)
+            if equity <= 0.0:
+                equity = bal_num
+            if flattened_positions and abs(bal_num - dep_num) < 1e-6 and abs(upl_total) > 1e-6:
+                equity = dep_num + upl_total
             bal_obj = {
                 "balance": round(bal_num, 2),
                 "deposit": round(dep_num, 2),

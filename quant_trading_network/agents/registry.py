@@ -18,7 +18,7 @@ from typing import Dict, List, Tuple
 
 from ..database import IntelligenceDatabase
 from ..market_data import MarketContext
-from ..schemas import ActivationTier, MarketRegime, TeamID
+from ..schemas import ActivationTier, MarketClass, MarketRegime, TeamID
 from .base import SpecialistAgent
 from .team1_market_intel import (
     CrossAssetCorrelationAgent,
@@ -217,8 +217,9 @@ class SpecialistRegistry:
 
             # Regime-specific & redundancy-aware specialist routing (target: 10-20 specialists in Step 2)
             if regime in (MarketRegime.TRENDING_LOW_VOL, MarketRegime.TRENDING_HIGH_VOL):
-                # In clean trends, keep MeanReversion (20), Pairs (24), CandlePattern (9), S/R fade (13), & VR (19) dormant
-                if a.agent_number in (9, 13, 19, 20, 24):
+                # Keep Agent 9 (Candlestick) & Agent 13 (HVN S/R) ACTIVE for climax/rejection gating;
+                # keep collinear 3-bar thrust (10), counter-trend RSI oscillator (16), Stat/MeanRev/Pairs (19, 20, 24) dormant
+                if a.agent_number in (10, 16, 19, 20, 24) or (a.agent_number == 23 and ctx.market_class != MarketClass.EQUITIES):
                     skipped.append(f"{a.agent_id} (not required for {regime.value} setup)")
                     continue
             elif regime == MarketRegime.MEAN_REVERTING_RANGE:

@@ -271,6 +271,8 @@ class VolatilityResearchAgent(SpecialistAgent):
         log_ret = pd.Series(np.log(df["close"].astype(float))).diff().dropna()
         rv_roll = log_ret.rolling(14).std().dropna().to_numpy()
         vol_pct = float(stats.percentileofscore(rv_roll, rv_roll[-1]) / 100.0)
+        shared_state["vol_percentile"] = vol_pct
+        shared_state["vol_term_ratio"] = vol_term_ratio
 
         contradictions: List[str] = []
         if vol_term_ratio > 1.85 or vol_pct > 0.94:
@@ -584,6 +586,7 @@ class MarketRegimeAgent(SpecialistAgent):
         yz_short = calc_yang_zhang_vol(df, 12)
         yz_long = calc_yang_zhang_vol(df, 60)
         vol_ratio = yz_short / max(yz_long, 1e-9)
+        vol_pct = float(shared_state.get("vol_percentile", 0.5))
 
         # Kaufman Efficiency Ratio (20-bar net move / sum of absolute bar moves)
         net_move = abs(closes[-1] - closes[-21])
@@ -593,7 +596,11 @@ class MarketRegimeAgent(SpecialistAgent):
         if vol_ratio > 2.05:
             regime = MarketRegime.CRISIS_VOL_SHOCK
         elif adx >= 24.0 and efficiency >= 0.28:
-            regime = MarketRegime.TRENDING_HIGH_VOL if vol_ratio > 1.25 else MarketRegime.TRENDING_LOW_VOL
+            regime = (
+                MarketRegime.TRENDING_HIGH_VOL
+                if (vol_ratio > 1.25 or vol_pct >= 0.88)
+                else MarketRegime.TRENDING_LOW_VOL
+            )
         elif efficiency < 0.20 and hurst >= 0.48:
             regime = MarketRegime.CHOPPY_NOISE
         elif hurst < 0.48 and adx < 22.0:

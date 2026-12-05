@@ -685,3 +685,170 @@ def test_trade_manager_immutable_one_r_and_five_decimal_rounding() -> None:
     assert abs(new_sl - 0.66365) < 1e-6
     assert new_tp is None
     # STRAT_TREND_PULLBACK_V3 at +0.35R must NOT trigger Equilibrium Stall Guard!
+
+
+def test_candle_movement_sr_hvn_and_anti_chase_pullback_gate() -> None:
+    from quant_trading_network.agents.team2_technical import CandlestickPatternAgent, SupportResistanceAgent
+    from quant_trading_network.agents.team5_strategy import StrategyGeneratorAgent
+    from quant_trading_network.schemas import StrategyLifecycleStatus
+
+    db = IntelligenceDatabase(":memory:")
+    orch = ChiefIntelligenceOrchestrator(db=db)
+    ctx = build_market_scenario("XAUUSD", Timeframe.H1, "GOLD_TREND_BREAKOUT", seed=42)
+    dec = asyncio.run(orch.evaluate_opportunity(ctx))
+
+    active = set(dec.activated_agent_ids)
+    assert "agent_09_candlestick_pattern" in active
+    assert "agent_13_support_resistance" in active
+    assert len(active) < 40
+    assert dec.skipped_agent_count >= 12
+
+    shared_candle: dict = {}
+    CandlestickPatternAgent().analyze(ctx, shared_candle)
+    assert "candle_movement" in shared_candle
+    assert "clv" in shared_candle["candle_movement"]
+
+    shared_sr: dict = {}
+    SupportResistanceAgent().analyze(ctx, shared_sr)
+    assert shared_sr["sr_levels"]["hvn_count"] >= 1
+
+    # Overextended >2.0 ATR from EMA20 demotes pullback chase from APPROVED -> CANDIDATE
+    shared_ext = {"preliminary_direction": DirectionalAssessment.BULLISH, "model_drift_psi": 0.08}
+    StrategyGeneratorAgent().analyze(ctx, shared_ext)
+    cands_ext = {c.strategy_id: c for c in shared_ext["strategy_candidates"]}
+    assert cands_ext["STRAT_TREND_PULLBACK_V3"].lifecycle_status == StrategyLifecycleStatus.CANDIDATE
+
+    # Opposing bullish sweep blocks BEARISH pullback & breakout entries
+    ctx_mr = build_market_scenario("EURUSD", Timeframe.H1, "MEAN_REVERSION_EXTREME", seed=42)
+    shared_sw = {
+        "preliminary_direction": DirectionalAssessment.BEARISH,
+        "liquidity_sweep": {"bull_sweep": True, "bear_sweep": False},
+        "candle_movement": {"bullish_rejection": True, "bearish_rejection": False},
+    }
+    StrategyGeneratorAgent().analyze(ctx_mr, shared_sw)
+    cands_sw = {c.strategy_id: c for c in shared_sw["strategy_candidates"]}
+    assert cands_sw["STRAT_TREND_PULLBACK_V3"].lifecycle_status == StrategyLifecycleStatus.CANDIDATE
+    assert cands_sw["STRAT_VOL_SQUEEZE_BRK_V2"].lifecycle_status == StrategyLifecycleStatus.CANDIDATE
+
+
+def test_probability_calibration_avoids_082_saturation_and_applies_drift_and_subagents() -> None:
+    from quant_trading_network.schemas import EvidenceItem, EvidenceReport, HistoricalValidationRef
+
+    db = IntelligenceDatabase(":memory:")
+    orch = ChiefIntelligenceOrchestrator(db=db)
+    ctx = build_market_scenario("BTCUSD", Timeframe.H1, "CRYPTO_VOL_SHOCK_SUBAGENT", seed=42)
+
+    clusters = [
+        EvidenceCluster.MARKET_SCAN_LIQUIDITY,
+        EvidenceCluster.MACRO_RATES,
+        EvidenceCluster.VOLATILITY_REGIME,
+        EvidenceCluster.ASSET_MICROSTRUCTURE,
+        EvidenceCluster.STRUCTURE_LIQUIDITY_ZONES,
+        EvidenceCluster.TREND_BREAKOUT,
+        EvidenceCluster.MOMENTUM_OSCILLATORS,
+        EvidenceCluster.VOLUME_PARTICIPATION,
+        EvidenceCluster.MTF_ALIGNMENT,
+    ]
+    bear_reports = []
+    for idx, cl in enumerate(clusters):
+        ev = EvidenceItem(
+            claim="Aligned bearish pressure",
+            metric_name="bear_sig",
+            metric_value=-0.92,
+            data_source="Test",
+            timestamp="2026-12-05T00:00:00Z",
+            method="Test",
+            confidence=0.88,
+            limitations="None",
+            historical_validation="Valid",
+        )
+        bear_reports.append(
+            EvidenceReport(
+                agent_id=f"test_sat_bear_{idx}",
+                agent_number=10 + idx,
+                agent_name=f"Bear {idx}",
+                agent_version="2.1.0",
+                team=TeamID.TEAM_2_TECHNICAL,
+                cluster=cl,
+                analysis_timestamp="2026-12-05T00:00:00Z",
+                instrument="BTCUSD",
+                market_class=MarketClass.CRYPTO,
+                timeframe=Timeframe.H1,
+                directional_assessment=DirectionalAssessment.BEARISH,
+                signal_strength=-0.92,
+                confidence=0.88,
+                uncertainty=0.12,
+                evidence=[ev],
+                data_sources=["Test"],
+                methodology="Test",
+                historical_performance=HistoricalValidationRef(150, 0.62, 0.19, 1.3, "Test", "Test"),
+                limitations=["None"],
+                contradictory_evidence=[],
+                recommendation="SELL",
+            )
+        )
+
+    agg_clean = orch.aggregator.aggregate(
+        ctx=ctx,
+        reports=bear_reports,
+        regime=MarketRegime.TRENDING_LOW_VOL,
+        estimated_cost_r=0.05,
+        model_drift_psi=0.08,
+        subagent_conf_adj=0.0,
+    )
+    agg_penalized = orch.aggregator.aggregate(
+        ctx=ctx,
+        reports=bear_reports,
+        regime=MarketRegime.TRENDING_LOW_VOL,
+        estimated_cost_r=0.05,
+        model_drift_psi=0.75,
+        subagent_conf_adj=-0.23,
+    )
+    assert agg_clean.calibrated_probability <= 0.76
+    assert agg_penalized.calibrated_probability < agg_clean.calibrated_probability - 0.03
+
+
+def test_portfolio_upl_fallback_and_vol_percentile_regime() -> None:
+    from quant_trading_network.agents.team3_quant_research import MarketRegimeAgent
+    from quant_trading_network.server import QuantNetworkService
+
+    svc = QuantNetworkService(db_path=":memory:", auto_pilot_enabled=False, auto_interval_seconds=300)
+
+    class _UplBroker:
+        has_remote_credentials = True
+        target_account_name = "Account google"
+        target_account_id = "333550737915466014"
+
+        def get_locked_account_summary(self):
+            return {
+                "accountId": "333550737915466014",
+                "accountName": "Account google",
+                "currency": "AUD",
+                "balance": {"balance": 20251.07, "deposit": 20251.07, "profitLoss": 0.0, "available": 20251.07},
+                "open_positions": [
+                    {
+                        "market": {"epic": "BTCUSD", "instrumentName": "Bitcoin/USD"},
+                        "position": {
+                            "dealId": "DEAL-BTC-1",
+                            "direction": "SELL",
+                            "size": 0.0229,
+                            "leverage": 2.0,
+                            "level": 41925.9,
+                            "stopLevel": 44503.75,
+                            "profitLevel": 37733.07,
+                            "upl": -13.23,
+                        },
+                    }
+                ],
+            }
+
+    svc.orchestrator.broker = _UplBroker()
+    port = svc.get_cached_portfolio()
+    assert abs(port["upl"] - (-13.23)) < 1e-6
+    assert abs(port["profitLoss"] - (-13.23)) < 1e-6
+    assert abs(port["equity"] - 20237.84) < 1e-6
+
+    ctx = build_market_scenario("XAUUSD", Timeframe.H1, "GOLD_TREND_BREAKOUT", seed=42)
+    shared = {"vol_percentile": 0.96}
+    MarketRegimeAgent().analyze(ctx, shared)
+    assert shared["detected_regime"] == MarketRegime.TRENDING_HIGH_VOL

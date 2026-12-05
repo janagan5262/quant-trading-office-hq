@@ -290,6 +290,11 @@ class CapitalComDemoAdapter:
                     time.sleep(0.8 * (attempt + 1))
                     continue
                 raise RuntimeError(f"HTTP {err.code} on {method} {rel_url}: {err_body}") from err
+            except (TimeoutError, urllib.error.URLError) as err:
+                if method.upper() == "GET" and attempt < 2:
+                    time.sleep(0.8 * (attempt + 1))
+                    continue
+                raise RuntimeError(f"Network/timeout error on {method} {rel_url}: {err}") from err
         return {}
 
     def _open_locked_account_google_session(self, force_refresh: bool = False) -> Tuple[str, str, Dict[str, Any]]:

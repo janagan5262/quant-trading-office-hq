@@ -335,13 +335,27 @@ class DynamicSubagentManager:
             prev_lo = float(np.min(lows[-18:-1]))
             swept_bull = bool(lows[-1] < prev_lo and closes[-1] > prev_lo)
             swept_bear = bool(highs[-1] > prev_hi and closes[-1] < prev_hi)
+            shared_state["liquidity_sweep"] = {
+                "bull_sweep": swept_bull,
+                "bear_sweep": swept_bear,
+                "prev_18b_high": round(prev_hi, 5),
+                "prev_18b_low": round(prev_lo, 5),
+            }
             prelim = shared_state.get("preliminary_direction", DirectionalAssessment.NEUTRAL)
             if swept_bull:
                 conclusion = DirectionalAssessment.BULLISH
-                conf_adj = 0.045 if prelim != DirectionalAssessment.BEARISH else -0.05
+                if prelim == DirectionalAssessment.BEARISH:
+                    risk_flag = True
+                    conf_adj = -0.14
+                else:
+                    conf_adj = 0.045
             elif swept_bear:
                 conclusion = DirectionalAssessment.BEARISH
-                conf_adj = 0.045 if prelim != DirectionalAssessment.BULLISH else -0.05
+                if prelim == DirectionalAssessment.BULLISH:
+                    risk_flag = True
+                    conf_adj = -0.14
+                else:
+                    conf_adj = 0.045
             else:
                 # Penalize buying right into un-swept 18-bar ceiling or selling into floor in ranging regimes
                 reg_now = shared_state.get("detected_regime", MarketRegime.UNKNOWN)
