@@ -592,11 +592,13 @@ class MarketRegimeAgent(SpecialistAgent):
 
         if vol_ratio > 2.05:
             regime = MarketRegime.CRISIS_VOL_SHOCK
-        elif adx >= 24.0 and efficiency >= 0.30:
+        elif adx >= 24.0 and efficiency >= 0.28:
             regime = MarketRegime.TRENDING_HIGH_VOL if vol_ratio > 1.25 else MarketRegime.TRENDING_LOW_VOL
-        elif hurst < 0.48 and adx < 21.0:
+        elif efficiency < 0.20 and hurst >= 0.48:
+            regime = MarketRegime.CHOPPY_NOISE
+        elif hurst < 0.48 and adx < 22.0:
             regime = MarketRegime.MEAN_REVERTING_RANGE
-        elif efficiency < 0.18 and adx < 19.0:
+        elif efficiency < 0.20:
             regime = MarketRegime.CHOPPY_NOISE
         else:
             regime = MarketRegime.MEAN_REVERTING_RANGE if adx < 22.0 else MarketRegime.TRENDING_LOW_VOL

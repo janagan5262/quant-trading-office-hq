@@ -9,6 +9,7 @@ time-series data rather than synthetic placeholders.
 
 from __future__ import annotations
 
+import threading
 from dataclasses import dataclass, field
 from datetime import datetime, timedelta, timezone
 from typing import Any, Dict, List, Optional
@@ -522,6 +523,7 @@ def build_market_scenario(
 
 
 _LIVE_BENCHMARK_CACHE: Dict[str, Any] = {"ts": 0.0, "series": {}}
+_BENCHMARK_LOCK = threading.Lock()
 _LIVE_NEWS_CACHE: Dict[str, Dict[str, Any]] = {}
 
 EPIC_TO_INSTRUMENT: Dict[str, str] = {v["epic"]: k for k, v in INSTRUMENT_CATALOG.items()}
@@ -529,11 +531,15 @@ PEER_EPIC_MAP: Dict[str, str] = {
     "XAUUSD": "EURUSD",
     "EURUSD": "GBPUSD",
     "GBPUSD": "EURUSD",
+    "AUDUSD": "GBPUSD",
+    "USDCAD": "DXY",
     "USDJPY": "DXY",
+    "EURJPY": "USDJPY",
+    "GBPJPY": "USDJPY",
     "BTCUSD": "ETHUSD",
     "ETHUSD": "BTCUSD",
     "US100": "SPX",
-    "US500": "SPX",
+    "US500": "US100",
     "NVDA": "SPX",
     "TSLA": "SPX",
     "AAPL": "SPX",
@@ -548,6 +554,10 @@ NEWS_QUERY_MAP: Dict[str, str] = {
     "XAUUSD": "Gold XAUUSD central bank yields safe haven",
     "EURUSD": "EURUSD ECB Federal Reserve dollar forex",
     "GBPUSD": "GBPUSD Bank of England dollar forex",
+    "AUDUSD": "AUDUSD RBA Federal Reserve dollar forex",
+    "USDCAD": "USDCAD Bank of Canada Federal Reserve oil forex",
+    "EURJPY": "EURJPY ECB Bank of Japan yen carry forex",
+    "GBPJPY": "GBPJPY Bank of England Bank of Japan yen forex",
     "USDJPY": "USDJPY Bank of Japan yields forex",
     "BTCUSD": "Bitcoin BTC ETF institutional inflows regulation",
     "ETHUSD": "Ethereum ETH ETF crypto institutional flow",
@@ -672,7 +682,7 @@ def _parse_capital_prices_df(prices_list: List[Dict[str, Any]]) -> tuple[pd.Data
                 "volume": vol,
             }
         )
-    df = pd.DataFrame(rows)
+    df = pd.DataFrame(rows, columns=["timestamp", "open", "high", "low", "close", "volume"])
     med_spread = float(np.median(spreads[-100:])) if spreads else 0.0
     return df, med_spread
 
@@ -726,10 +736,43 @@ def fetch_live_capital_market_context(
     # 1. Live quote & market status
     mkt = _get_json(f"/markets/{epic}")
     snap = mkt.get("snapshot", {})
-    bid = float(snap.get("bid", spec["base_price"]))
-    ask = float(snap.get("offer", bid + float(spec["typical_spread"])))
+    bid = float(snap.get("bid") or spec["base_price"])
+    ask = float(snap.get("offer") or (bid + float(spec["typical_spread"])))
     live_spread = max(ask - bid, 1e-8)
     market_tradeable = snap.get("marketStatus") == "TRADEABLE"
+
+    # Short-circuit closed weekend/after-hours markets without wasting /prices or benchmark API quota
+    if not market_tradeable:
+        empty_df = pd.DataFrame(columns=["timestamp", "open", "high", "low", "close", "volume"])
+        now_closed = datetime.now(timezone.utc)
+        return MarketContext(
+            instrument=instrument,
+            market_class=spec["market_class"],
+            primary_timeframe=timeframe,
+            timestamp=utc_now_iso(),
+            session=_infer_trading_session_utc(now_closed, spec["market_class"]),
+            bid=round(bid, 6),
+            ask=round(ask, 6),
+            spread=round(live_spread, 6),
+            typical_spread=round(float(spec["typical_spread"]), 6),
+            pip_size=float(spec["pip_size"]),
+            ohlcv_by_tf={
+                Timeframe.M15: empty_df,
+                Timeframe.H1: empty_df,
+                Timeframe.H4: empty_df,
+                Timeframe.D1: empty_df,
+            },
+            peer_series=pd.Series(dtype=float, name="PEER"),
+            benchmark_series={},
+            macro=MacroNewsContext(rate_differential_bps=0.0),
+            portfolio=PortfolioSnapshot(
+                account_mode="CAPITAL_COM_DEMO",
+                api_latency_ms=api_latency_ms,
+                quote_age_seconds=999.0,
+                broker_healthy=False,
+            ),
+            scenario_tag="REAL_CAPITAL_LIVE_MARKET",
+        )
 
     # 2. Live multi-timeframe OHLCV candles (M15, H1, H4, D1)
     tf_resolutions = {
@@ -750,24 +793,35 @@ def fetch_live_capital_market_context(
     typical_spread = max(float(spec["typical_spread"]), empirical_h1_spread)
     n_h1 = len(ohlcv_by_tf[Timeframe.H1])
 
-    # 3. Cached live cross-asset H1 benchmarks (refreshed every 30s)
+    # 3. Cached live cross-asset H1 benchmarks (refreshed every 180s behind lock)
     now_mono = time.monotonic()
-    cached = _LIVE_BENCHMARK_CACHE
-    if now_mono - float(cached["ts"]) > 30.0 or not cached["series"]:
-        bench_epics = {"DXY": "DXY", "SPX": "US500", "BTC": "BTCUSD", "GOLD": "GOLD", "EURUSD": "EURUSD", "GBPUSD": "GBPUSD", "ETHUSD": "ETHUSD"}
-        loaded: Dict[str, pd.Series] = {}
-        for key, b_epic in bench_epics.items():
-            try:
-                b_raw = _get_json(f"/prices/{b_epic}?resolution=HOUR&max=240")
-                b_df, _ = _parse_capital_prices_df(b_raw.get("prices", []))
-                if not b_df.empty:
-                    loaded[key] = b_df["close"].reset_index(drop=True)
-            except Exception:
-                continue
-        cached["ts"] = now_mono
-        cached["series"] = loaded
+    with _BENCHMARK_LOCK:
+        cached = _LIVE_BENCHMARK_CACHE
+        if now_mono - float(cached["ts"]) > 180.0 or not cached["series"]:
+            bench_epics = {
+                "DXY": "DXY",
+                "SPX": "US500",
+                "US100": "US100",
+                "BTC": "BTCUSD",
+                "GOLD": "GOLD",
+                "EURUSD": "EURUSD",
+                "GBPUSD": "GBPUSD",
+                "USDJPY": "USDJPY",
+                "ETHUSD": "ETHUSD",
+            }
+            loaded: Dict[str, pd.Series] = {}
+            for key, b_epic in bench_epics.items():
+                try:
+                    b_raw = _get_json(f"/prices/{b_epic}?resolution=HOUR&max=240")
+                    b_df, _ = _parse_capital_prices_df(b_raw.get("prices", []))
+                    if not b_df.empty:
+                        loaded[key] = b_df["close"].reset_index(drop=True)
+                except Exception:
+                    continue
+            cached["ts"] = now_mono
+            cached["series"] = loaded
+        b_map: Dict[str, pd.Series] = dict(cached["series"])
 
-    b_map: Dict[str, pd.Series] = cached["series"]
     peer_epic = PEER_EPIC_MAP.get(instrument, "EURUSD")
     peer_raw = b_map.get(peer_epic, ohlcv_by_tf[Timeframe.H1]["close"])
     peer_series = _align_series_len(peer_raw, n_h1, "PEER")
@@ -799,7 +853,7 @@ def fetch_live_capital_market_context(
         dxy_return_20b=round(dxy_r20, 5),
         us10y_real_yield_change_bps=us10y_chg_bps,
         spx_return_20b=round(spx_r20, 5),
-        rate_differential_bps=25.0 if instrument != "USDJPY" else 145.0,
+        rate_differential_bps=0.0,
         inflation_surprise_z=0.0,
         minutes_to_high_impact_news=180,
         news_sentiment_score=round(blended_news_sent, 3),
@@ -810,6 +864,7 @@ def fetch_live_capital_market_context(
     )
 
     # 4. Live 'Account google' (333550737915466014) balance & open positions
+    # Note: In Capital.com REST API v1, `balance` is already total equity (`deposit + profitLoss`).
     bal = target_acc.get("balance", {})
     acct_ccy = str(target_acc.get("currency", "AUD")).upper()
     aud_to_usd = 0.65 if acct_ccy == "AUD" else 1.0
@@ -818,12 +873,13 @@ def fetch_live_capital_market_context(
     avail_aud = float(bal.get("available", bal_aud))
     pnl_aud = float(bal.get("profitLoss", 0.0))
 
-    equity_usd = max((bal_aud + pnl_aud) * aud_to_usd, 50.0)
-    peak_usd = max(dep_aud * aud_to_usd, equity_usd)
+    equity_usd = max(bal_aud * aud_to_usd, 50.0)
+    balance_usd = max(dep_aud * aud_to_usd, 50.0)
     used_margin_usd = max(0.0, (bal_aud - avail_aud) * aud_to_usd)
 
     pos_data = _get_json("/positions")
     open_positions_list: List[Dict[str, Any]] = []
+    ccy_usd_map = {"JPY": 0.0064, "AUD": 0.65, "CAD": 0.72, "EUR": 1.08, "GBP": 1.28, "CHF": 1.12}
     for item in pos_data.get("positions", []):
         pos = item.get("position", {})
         pmkt = item.get("market", {})
@@ -834,7 +890,7 @@ def fetch_live_capital_market_context(
         p_lvl = float(pos.get("level", 0.0))
         p_sl = float(pos.get("stopLevel") or p_lvl * 0.995)
         p_ccy = str(pos.get("currency", "USD")).upper()
-        ccy_to_usd = 0.0063 if p_ccy == "JPY" else (0.65 if p_ccy == "AUD" else 1.0)
+        ccy_to_usd = ccy_usd_map.get(p_ccy, 1.0)
         notional_usd = p_size * p_lvl * ccy_to_usd
         risk_usd_est = p_size * abs(p_lvl - p_sl) * ccy_to_usd
         open_positions_list.append(
@@ -849,20 +905,40 @@ def fetch_live_capital_market_context(
             }
         )
 
+    peak_usd = equity_usd
+    daily_pnl_usd = pnl_aud * aud_to_usd
+    weekly_pnl_usd = pnl_aud * aud_to_usd
+    active_strategy_ids: List[str] = []
+    consecutive_losses = 0
+    try:
+        db_ref = getattr(broker, "db", None)
+        if db_ref is not None and hasattr(db_ref, "get_live_risk_metrics"):
+            live_risk = db_ref.get_live_risk_metrics(equity_usd)
+            peak_usd = max(float(live_risk.get("peak_equity_usd", equity_usd)), equity_usd)
+            daily_pnl_usd = float(live_risk.get("realized_daily_pnl_usd", 0.0)) + pnl_aud * aud_to_usd
+            weekly_pnl_usd = float(live_risk.get("realized_weekly_pnl_usd", 0.0)) + pnl_aud * aud_to_usd
+            consecutive_losses = int(live_risk.get("consecutive_losses", 0))
+            by_deal = live_risk.get("active_strategy_by_deal", {})
+            active_strategy_ids = [
+                by_deal[p["deal_id"]] for p in open_positions_list if p.get("deal_id") in by_deal
+            ]
+    except Exception:
+        pass
+
     portfolio = PortfolioSnapshot(
         account_mode="CAPITAL_COM_DEMO",
         equity_usd=round(equity_usd, 2),
-        balance_usd=round(bal_aud * aud_to_usd, 2),
+        balance_usd=round(balance_usd, 2),
         peak_equity_usd=round(peak_usd, 2),
-        daily_pnl_usd=round(pnl_aud * aud_to_usd, 2),
-        weekly_pnl_usd=round(pnl_aud * aud_to_usd, 2),
+        daily_pnl_usd=round(daily_pnl_usd, 2),
+        weekly_pnl_usd=round(weekly_pnl_usd, 2),
         used_margin_usd=round(used_margin_usd, 2),
         open_positions=open_positions_list,
-        active_strategy_ids=[],
-        consecutive_losses=0,
+        active_strategy_ids=active_strategy_ids,
+        consecutive_losses=consecutive_losses,
         api_latency_ms=api_latency_ms,
-        quote_age_seconds=0.3 if market_tradeable else 999.0,
-        broker_healthy=market_tradeable,
+        quote_age_seconds=0.3,
+        broker_healthy=True,
     )
 
     now_utc = datetime.now(timezone.utc)

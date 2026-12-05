@@ -211,8 +211,13 @@ class DeCorrelatedEvidenceAggregator:
         else:
             disagreement_index = 0.0
 
-        # Apply disagreement shrinkage and bounded dynamic-subagent modifier
-        shrunk_log_odds = log_odds_sum * (1.0 - 0.55 * disagreement_index) + subagent_conf_adj
+        # Apply disagreement shrinkage and sign-preserving subagent risk dampening
+        base_lo = log_odds_sum * (1.0 - 0.55 * disagreement_index)
+        if abs(base_lo) > 1e-9:
+            sign_lo = 1.0 if base_lo > 0 else -1.0
+            shrunk_log_odds = sign_lo * max(0.0, abs(base_lo) + subagent_conf_adj)
+        else:
+            shrunk_log_odds = 0.0
         decorrelated_signal = float(np.tanh(shrunk_log_odds))
 
         # Calibrated directional win probability (for the dominant direction)

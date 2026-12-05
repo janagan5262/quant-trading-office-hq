@@ -28,6 +28,7 @@ from ..schemas import (
     MarketRegime,
     StrategyCandidate,
     TeamID,
+    Timeframe,
 )
 from .base import SpecialistAgent, calc_atr, calc_ema, calc_rsi
 
@@ -49,7 +50,8 @@ class BearCaseAgent(SpecialistAgent):
         atr = max(float(calc_atr(df, 14)[-1]), 1e-9)
 
         # Check HTF D1 opposition, RSI exhaustion, overhead/underfoot barrier, news proximity, & upstream contradictions
-        d1_c = ctx.ohlcv_by_tf[list(ctx.ohlcv_by_tf.keys())[-1]]["close"].to_numpy(dtype=float)
+        d1_df = ctx.ohlcv_by_tf.get(Timeframe.D1, ctx.primary_df)
+        d1_c = d1_df["close"].to_numpy(dtype=float)
         d1_slope = float(calc_ema(d1_c, 20)[-1] - calc_ema(d1_c, 50)[-1])
 
         counter_points: List[str] = []
@@ -246,26 +248,58 @@ class HistoricalStrategyChallengerAgent(SpecialistAgent):
                 hist_ref=HistoricalValidationRef(250, 0.63, 0.19, 0.0, "Independent Replay", "1.5x stressed spread"),
             )
 
-        # Independent vectorized replay on past 200 bars of this exact instrument with 1.5x stressed spread!
+        # Strictly causal vectorized replay on past 200 bars with 1.5x stressed spread & intrabar SL/TP barriers!
+        highs = df["high"].to_numpy(dtype=float)
+        lows = df["low"].to_numpy(dtype=float)
         ema20 = calc_ema(closes, 20)
         ema50 = calc_ema(closes, 50)
-        ma30 = np.convolve(closes, np.ones(30) / 30.0, mode="same")
         stressed_cost_r = float((ctx.spread * 1.5) / max(1.5 * atr[-1], 1e-9))
 
         sim_r: List[float] = []
         horizon = 6
-        for i in range(55, len(closes) - horizon - 2, 3):
+        for i in range(55, len(closes) - horizon - 2, 4):
             bar_atr = max(float(atr[i]), 1e-9)
-            fwd_move = closes[i + horizon] - closes[i]
-            if selected.family in ("TREND_PULLBACK", "VOL_SQUEEZE_BRK", "VOL_SQUEEZE_BREAKOUT"):
+            if selected.family in (
+                "TREND_PULLBACK",
+                "VOL_SQUEEZE_BRK",
+                "VOL_SQUEEZE_BREAKOUT",
+                "KALMAN_META_LABELING",
+            ):
                 sig = 1.0 if ema20[i] > ema50[i] else -1.0
             else:
-                z = (closes[i] - ma30[i]) / max(float(np.std(closes[i - 30 : i])), 1e-9)
-                if abs(z) < 1.2:
+                ma30_i = float(np.mean(closes[i - 30 : i]))
+                sd30_i = max(float(np.std(closes[i - 30 : i], ddof=1)), 1e-9)
+                z = (closes[i] - ma30_i) / sd30_i
+                if abs(z) < 1.25:
                     continue
                 sig = -1.0 if z > 0 else 1.0
-            gross_r = (sig * fwd_move) / (1.5 * bar_atr)
-            sim_r.append(float(np.clip(gross_r, -1.05, selected.risk_reward)) - stressed_cost_r)
+
+            entry_px = float(closes[i])
+            sl_dist = 1.5 * bar_atr
+            tp_dist = max(selected.risk_reward, 1.5) * sl_dist
+            sl_px = entry_px - sig * sl_dist
+            tp_px = entry_px + sig * tp_dist
+
+            trade_r = None
+            for k in range(i + 1, i + horizon + 1):
+                if sig > 0:
+                    if lows[k] <= sl_px:
+                        trade_r = -1.0
+                        break
+                    if highs[k] >= tp_px:
+                        trade_r = selected.risk_reward
+                        break
+                else:
+                    if highs[k] >= sl_px:
+                        trade_r = -1.0
+                        break
+                    if lows[k] <= tp_px:
+                        trade_r = selected.risk_reward
+                        break
+            if trade_r is None:
+                fwd_move = closes[i + horizon] - entry_px
+                trade_r = float(np.clip((sig * fwd_move) / sl_dist, -1.05, selected.risk_reward))
+            sim_r.append(trade_r - stressed_cost_r)
 
         retest_exp_r = float(np.mean(sim_r)) if len(sim_r) >= 8 else selected.historical_expectancy_r - stressed_cost_r
         # Blend local stressed replay (60%) with long-horizon OOS net expectancy (40%) so short local counter-cycles are contextualized

@@ -44,6 +44,34 @@ from .schemas import (
 from .subagents import DynamicSubagentManager
 
 
+def _instrument_factor_legs(instrument: str, direction: str) -> Dict[str, float]:
+    """Decompose an instrument + direction into signed currency/asset-class exposure legs."""
+    d_upper = str(direction or "").upper()
+    sign = 1.0 if d_upper in ("BUY", "BULLISH", "LONG") else (-1.0 if d_upper in ("SELL", "BEARISH", "SHORT") else 0.0)
+    if sign == 0.0:
+        return {}
+    inst = str(instrument or "").upper().removesuffix("_ZERO")
+    leg_map: Dict[str, Dict[str, float]] = {
+        "EURUSD": {"EUR": 1.0, "USD": -1.0},
+        "GBPUSD": {"GBP": 1.0, "USD": -1.0},
+        "AUDUSD": {"AUD": 1.0, "USD": -1.0},
+        "USDCAD": {"USD": 1.0, "CAD": -1.0},
+        "USDJPY": {"USD": 1.0, "JPY": -1.0},
+        "EURJPY": {"EUR": 1.0, "JPY": -1.0},
+        "GBPJPY": {"GBP": 1.0, "JPY": -1.0},
+        "XAUUSD": {"XAU": 1.0, "USD": -1.0},
+        "BTCUSD": {"CRYPTO": 1.0, "USD": -0.5},
+        "ETHUSD": {"CRYPTO": 1.0, "USD": -0.5},
+        "US100": {"EQUITIES": 1.0},
+        "US500": {"EQUITIES": 1.0},
+        "NVDA": {"EQUITIES": 1.0},
+        "TSLA": {"EQUITIES": 1.0},
+        "AAPL": {"EQUITIES": 1.0},
+    }
+    base = leg_map.get(inst, {})
+    return {k: round(v * sign, 3) for k, v in base.items()}
+
+
 class ChiefIntelligenceOrchestrator:
     """Hierarchical coordinator for the 51-specialist quantitative trading network."""
 
@@ -149,6 +177,20 @@ class ChiefIntelligenceOrchestrator:
                 shared_state["detected_candle_pattern"] = rep.raw_metrics.get("pattern", "NONE")
             elif agent.agent_number == 30:
                 shared_state["ml_epistemic_sd"] = rep.raw_metrics.get("epistemic_sd", 0.0)
+
+        # Populate preliminary directional bias before dynamic subagents so Scouts inspect true consensus
+        dir_num = 0.0
+        for rep in all_reports:
+            if rep.directional_assessment in (
+                DirectionalAssessment.BULLISH,
+                DirectionalAssessment.BEARISH,
+            ):
+                dir_num += rep.signal_strength * rep.confidence
+        shared_state["preliminary_direction"] = (
+            DirectionalAssessment.BULLISH
+            if dir_num > 0.05
+            else (DirectionalAssessment.BEARISH if dir_num < -0.05 else DirectionalAssessment.NEUTRAL)
+        )
 
         # Spawn Dynamic Temporary Subagents if anomalies / deep research triggers fired
         sub_specs = self.subagent_mgr.plan_needed_subagents(ctx, shared_state)
@@ -278,17 +320,22 @@ class ChiefIntelligenceOrchestrator:
                     f"{cd_info['minutes_ago']:.0f}m ago on {cd_info['strategy_id']}; 180m anti-whipsaw cooldown active."
                 )
 
+            exit_cd = mistake_state.get("post_exit_cooldowns", {}).get(ctx.instrument)
+            if exit_cd is not None and cd_info is None:
+                learned_blocks.append(
+                    f"[POST-EXIT COOLDOWN] {ctx.instrument} closed {exit_cd['minutes_ago']:.0f}m ago at "
+                    f"{exit_cd['realized_r']:+.2f}R on {exit_cd['strategy_id']}; 60m cooldown prevents immediate re-entry."
+                )
+
             strat_stat = mistake_state.get("strategy_stats", {}).get(selected_strategy.strategy_id)
-            if (
-                strat_stat is not None
-                and int(strat_stat["count"]) >= 3
-                and float(strat_stat["avg_r"]) < -0.30
-                and not (regime.value == "TRENDING_LOW_VOL" and agg.calibrated_probability >= 0.65)
+            if strat_stat is not None and (
+                (int(strat_stat["count"]) >= 3 and float(strat_stat["avg_r"]) < -0.25)
+                or (int(strat_stat["count"]) >= 2 and float(strat_stat["avg_r"]) <= -0.75)
             ):
                 learned_blocks.append(
                     f"[SELF-TRAINED STRATEGY QUARANTINE] {selected_strategy.strategy_id} realized live expectancy "
                     f"is {strat_stat['avg_r']:+.2f}R across {strat_stat['count']} trades (win rate {strat_stat['win_rate']:.0%}); "
-                    f"blocked outside high-conviction low-vol trends."
+                    f"unconditionally quarantined."
                 )
 
             correlated_clusters = (
@@ -297,6 +344,7 @@ class ChiefIntelligenceOrchestrator:
                 {"NVDA", "TSLA", "AAPL"},
                 {"EURJPY", "GBPJPY"},
                 {"AUDUSD", "USDCAD"},
+                {"EURUSD", "GBPUSD"},
             )
             open_insts = {str(p.get("instrument", "")) for p in ctx.portfolio.open_positions}
             for cluster in correlated_clusters:
@@ -308,11 +356,29 @@ class ChiefIntelligenceOrchestrator:
                             f"blocking duplicate cluster risk on {ctx.instrument}."
                         )
 
+            # Directional Currency/Factor Leg Exposure Cap (max net +-2.0 legs across all open + proposed positions)
+            leg_net: Dict[str, float] = {}
+            for p in ctx.portfolio.open_positions:
+                p_legs = _instrument_factor_legs(str(p.get("instrument", "")), str(p.get("direction", "")))
+                for lk, lv in p_legs.items():
+                    leg_net[lk] = leg_net.get(lk, 0.0) + lv
+            prop_legs = _instrument_factor_legs(ctx.instrument, selected_strategy.direction.value)
+            for lk, lv in prop_legs.items():
+                old_val = leg_net.get(lk, 0.0)
+                new_val = old_val + lv
+                if abs(new_val) > 2.0 + 1e-9 and abs(new_val) > abs(old_val) + 1e-9:
+                    learned_blocks.append(
+                        f"[CURRENCY LEG EXPOSURE CAP] Adding {ctx.instrument} ({selected_strategy.direction.value}) "
+                        f"would concentrate net {lk} exposure to {new_val:+.1f} legs (max |leg| <= 2.0)."
+                    )
+                    break
+
             rolling_6h_pnl = float(mistake_state.get("rolling_6h_pnl_usd", 0.0))
-            eq_usd = max(float(ctx.portfolio.equity_usd), 1000.0)
-            if rolling_6h_pnl <= -(eq_usd * 0.015):
+            eff_intraday_pnl = min(rolling_6h_pnl, float(ctx.portfolio.daily_pnl_usd))
+            eq_usd = max(float(ctx.portfolio.equity_usd), 50.0)
+            if eff_intraday_pnl <= -(eq_usd * 0.015):
                 learned_blocks.append(
-                    f"[INTRADAY LOSS CIRCUIT BREAKER] Rolling 6h realized PnL ({rolling_6h_pnl:+.2f} USD) "
+                    f"[INTRADAY LOSS CIRCUIT BREAKER] Rolling 6h/daily realized PnL ({eff_intraday_pnl:+.2f} USD) "
                     f"exceeded -1.5% session loss cap; pausing new entries to protect capital."
                 )
 
@@ -353,6 +419,9 @@ class ChiefIntelligenceOrchestrator:
                 strategy=selected_strategy,
                 risk_approval=risk_veto,
             )
+            if self.broker.has_remote_credentials and demo_receipt is None:
+                outcome = FinalDecisionOutcome.REJECTED
+                reasons.append("Capital.com DEMO order rejected or unavailable; no phantom trade logged.")
 
         # Persist research reports, predictions, and final decision audit record
         self.db.log_reports_and_predictions(decision_id, all_reports, regime, ctx.session)
@@ -401,13 +470,25 @@ class ChiefIntelligenceOrchestrator:
         return final_decision
 
     def evaluate_closed_demo_trade(
-        self, deal_id: str, exit_price: float, realized_pnl_usd: float, realized_r: float
+        self,
+        deal_id: str,
+        exit_price: float,
+        realized_pnl_usd: float,
+        realized_r: float,
+        closed_at: Optional[str] = None,
+        trade_direction: Optional[str] = None,
     ) -> Dict[str, Any]:
         """Post-trade learning hook: activate Tier-4 post-trade agents & update Bayesian calibration."""
-        decision_id = self.db.close_demo_trade(deal_id, exit_price, realized_pnl_usd, realized_r)
+        trade_row = self.db.get_demo_trade_by_deal_id(deal_id)
+        resolved_dir = trade_direction or (str(trade_row.get("direction")) if trade_row else None)
+        decision_id = self.db.close_demo_trade(
+            deal_id, exit_price, realized_pnl_usd, realized_r, closed_at=closed_at
+        )
         if decision_id is None:
             return {"status": "not_found", "deal_id": deal_id}
-        cal_update = self.db.record_post_trade_evaluation(decision_id, realized_r)
+        cal_update = self.db.record_post_trade_evaluation(
+            decision_id, realized_r, trade_direction=resolved_dir
+        )
         post_trade_agents = [a.agent_id for a in self.registry.get_post_trade_learning_agents()]
         return {
             "status": "evaluated",

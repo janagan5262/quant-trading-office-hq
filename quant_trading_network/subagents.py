@@ -379,10 +379,16 @@ class DynamicSubagentManager:
             opens = df["open"].to_numpy(dtype=float)
             bodies = closes - opens
             atr_arr = np.maximum(calc_atr(df, 14), 1e-9)
-            big_bull = np.where((bodies[:-4] / atr_arr[:-4]) > 0.55)[0]
+            candle_pat = str(shared_state.get("detected_candle_pattern", "NONE")).upper()
+            is_bear_pat = any(tok in candle_pat for tok in ("BEAR", "SHOOTING", "EVENING", "DARK", "HANGING"))
+            matched_idx = (
+                np.where((bodies[:-4] / atr_arr[:-4]) < -0.55)[0]
+                if is_bear_pat
+                else np.where((bodies[:-4] / atr_arr[:-4]) > 0.55)[0]
+            )
             fwd_4 = np.log(closes[4:] / closes[:-4])
-            if len(big_bull) >= 6:
-                sample_fwd = fwd_4[big_bull]
+            if len(matched_idx) >= 6:
+                sample_fwd = fwd_4[matched_idx]
                 t_stat, p_val = stats.ttest_1samp(sample_fwd, 0.0)
             else:
                 t_stat, p_val = 0.0, 1.0
@@ -393,8 +399,8 @@ class DynamicSubagentManager:
                 if (passed and t_stat > 0)
                 else (DirectionalAssessment.BEARISH if (passed and t_stat < 0) else DirectionalAssessment.NO_SIGNAL)
             )
-            metrics = {"n_occurrences": int(len(big_bull)), "t_stat": round(float(t_stat), 3), "p_value": round(float(p_val), 4)}
-            summary = f"Historical candle hypothesis test (n={len(big_bull)}): t={t_stat:+.2f}, p={p_val:.3f} ({'validated' if passed else 'noise'})."
+            metrics = {"n_occurrences": int(len(matched_idx)), "t_stat": round(float(t_stat), 3), "p_value": round(float(p_val), 4)}
+            summary = f"Historical candle hypothesis test ({candle_pat}, n={len(matched_idx)}): t={t_stat:+.2f}, p={p_val:.3f} ({'validated' if passed else 'noise'})."
             self.db.log_experiment(
                 experiment_id=spec.subagent_id,
                 experiment_type="CANDLE_HYPOTHESIS",

@@ -23,8 +23,10 @@ import time
 import urllib.error
 import urllib.request
 import uuid
+from datetime import datetime, timedelta, timezone
+from decimal import Decimal, ROUND_DOWN
 from pathlib import Path
-from typing import Any, Dict, Optional, Tuple
+from typing import Any, Dict, List, Optional, Tuple
 
 from .database import IntelligenceDatabase
 from .market_data import INSTRUMENT_CATALOG
@@ -151,12 +153,13 @@ class CapitalComDemoAdapter:
         instrument: str,
         strategy: StrategyCandidate,
         risk_approval: RiskVetoDecision,
-    ) -> Dict[str, Any]:
+    ) -> Optional[Dict[str, Any]]:
         """
         Submit order ONLY if:
         1. Real-money lock is intact and endpoint is DEMO.
         2. Sub-account lock is verified on 'Account google' (333550737915466014).
         3. Independent Risk Officer explicitly approved (`risk_approval.approved == True` and `not veto_exercised`).
+        When remote credentials are configured and broker rejects/fails, returns None without logging a phantom DEMO- row.
         """
         if not risk_approval.approved or risk_approval.veto_exercised:
             raise PermissionError(
@@ -175,6 +178,7 @@ class CapitalComDemoAdapter:
         executed_sl = strategy.stop_loss
         executed_tp = strategy.take_profit
         executed_order_type = strategy.entry_type
+        actual_risk_usd = risk_approval.max_loss_usd
 
         if self.has_remote_credentials:
             remote_resp = self._submit_isolated_account_google_order(
@@ -183,13 +187,20 @@ class CapitalComDemoAdapter:
                 strategy=strategy,
                 risk_approval=risk_approval,
             )
-            if remote_resp is not None and remote_resp.get("deal_id"):
-                execution_mode = "CAPITAL_COM_DEMO_REST_API_ACCOUNT_GOOGLE"
-                executed_units = float(remote_resp["size"])
-                executed_entry = float(remote_resp["entry_price"])
-                executed_sl = float(remote_resp["stop_loss"])
-                executed_tp = float(remote_resp["take_profit"])
-                executed_order_type = str(remote_resp["order_type"])
+            if remote_resp is None or not remote_resp.get("deal_id"):
+                print(
+                    f"[BrokerAdapter] Order NOT executed on Capital.com DEMO for {instrument} ({direction}); "
+                    f"skipping phantom DB logging."
+                )
+                return None
+            execution_mode = "CAPITAL_COM_DEMO_REST_API_ACCOUNT_GOOGLE"
+            executed_units = float(remote_resp["size"])
+            executed_entry = float(remote_resp["entry_price"])
+            executed_sl = float(remote_resp["stop_loss"])
+            executed_tp = float(remote_resp["take_profit"])
+            executed_order_type = str(remote_resp["order_type"])
+            if remote_resp.get("actual_risk_usd") is not None:
+                actual_risk_usd = float(remote_resp["actual_risk_usd"])
 
         deal_id = (
             str(remote_resp["deal_id"])
@@ -207,7 +218,7 @@ class CapitalComDemoAdapter:
             stop_loss=executed_sl,
             take_profit=executed_tp,
             units=executed_units,
-            risk_usd=risk_approval.max_loss_usd,
+            risk_usd=actual_risk_usd,
         )
 
         receipt: Dict[str, Any] = {
@@ -225,7 +236,7 @@ class CapitalComDemoAdapter:
             "entry_price": executed_entry,
             "stop_loss": executed_sl,
             "take_profit": executed_tp,
-            "max_risk_usd": risk_approval.max_loss_usd,
+            "max_risk_usd": actual_risk_usd,
             "submitted_at": utc_now_iso(),
         }
         if remote_resp:
@@ -235,17 +246,66 @@ class CapitalComDemoAdapter:
             receipt["subaccount_available_before"] = remote_resp.get("available_before")
         return receipt
 
+    def _request_json_with_retry(
+        self,
+        method: str,
+        rel_url: str,
+        payload: Optional[Dict[str, Any]] = None,
+        timeout: float = 8.0,
+    ) -> Dict[str, Any]:
+        """Execute authenticated Capital.com JSON request with 429/5xx backoff and 401 token refresh."""
+        data_bytes = json.dumps(payload).encode("utf-8") if payload is not None else None
+        for attempt in range(3):
+            cst, sec_token, _ = self._open_locked_account_google_session(force_refresh=(attempt > 0 and getattr(self, "_last_401", False)))
+            self._last_401 = False  # type: ignore[attr-defined]
+            hdrs: Dict[str, str] = {
+                "X-CAP-API-KEY": self.api_key,
+                "CST": cst,
+                "X-SECURITY-TOKEN": sec_token,
+            }
+            if data_bytes is not None:
+                hdrs["Content-Type"] = "application/json"
+            req = urllib.request.Request(
+                f"{self.base_url}{rel_url}",
+                data=data_bytes,
+                headers=hdrs,
+                method=method,
+            )
+            try:
+                with urllib.request.urlopen(req, timeout=timeout) as resp:
+                    raw = resp.read().decode("utf-8")
+                    return json.loads(raw) if raw.strip() else {}
+            except urllib.error.HTTPError as err:
+                err_body = ""
+                try:
+                    err_body = err.read().decode("utf-8", errors="ignore")[:240]
+                except Exception:
+                    pass
+                if err.code == 401 and attempt == 0:
+                    self._last_401 = True  # type: ignore[attr-defined]
+                    with self._sess_lock:
+                        self._cached_session = None
+                    continue
+                if err.code in (429, 502, 503, 504) and attempt < 2:
+                    time.sleep(0.8 * (attempt + 1))
+                    continue
+                raise RuntimeError(f"HTTP {err.code} on {method} {rel_url}: {err_body}") from err
+        return {}
+
     def _open_locked_account_google_session(self, force_refresh: bool = False) -> Tuple[str, str, Dict[str, Any]]:
         """
         Authenticate and strictly switch/verify session to 'Account google' (333550737915466014).
-        Caches active CST/X-SECURITY-TOKEN for up to 7 minutes to prevent HTTP 429 session rate-limits,
-        while re-verifying active sub-account == '333550737915466014'.
+        Caches active CST/X-SECURITY-TOKEN for 7 minutes (trusting <60s cache to cut /session spam)
+        with 429 retry backoff.
         """
         with self._sess_lock:
             now_mono = time.monotonic()
             if not force_refresh and self._cached_session is not None:
                 ts_cached, c_cst, c_sec, c_acc = self._cached_session
-                if (now_mono - ts_cached) < 420.0:
+                age = now_mono - ts_cached
+                if age < 60.0 and str(c_acc.get("accountId", "")).strip() == self.LOCKED_DEMO_ACCOUNT_ID:
+                    return c_cst, c_sec, c_acc
+                if age < 420.0:
                     try:
                         v_req = urllib.request.Request(
                             f"{self.base_url}/session",
@@ -262,25 +322,41 @@ class CapitalComDemoAdapter:
                         if act_id == self.LOCKED_DEMO_ACCOUNT_ID:
                             if isinstance(v_d.get("accountInfo"), dict):
                                 c_acc = {**c_acc, "balance": v_d["accountInfo"]}
-                            self._cached_session = (ts_cached, c_cst, c_sec, c_acc)
+                            self._cached_session = (now_mono, c_cst, c_sec, c_acc)
                             return c_cst, c_sec, c_acc
+                    except urllib.error.HTTPError as err:
+                        if err.code == 429 and str(c_acc.get("accountId", "")).strip() == self.LOCKED_DEMO_ACCOUNT_ID:
+                            return c_cst, c_sec, c_acc
+                        self._cached_session = None
                     except (urllib.error.URLError, TimeoutError, OSError, ValueError):
                         self._cached_session = None
 
             self._refresh_credentials()
-            sess_req = urllib.request.Request(
-                f"{self.base_url}/session",
-                data=json.dumps({"identifier": self.identifier, "password": self.password}).encode("utf-8"),
-                headers={
-                    "X-CAP-API-KEY": self.api_key,
-                    "Content-Type": "application/json",
-                },
-                method="POST",
-            )
-            with urllib.request.urlopen(sess_req, timeout=8.0) as resp:
-                cst = resp.headers.get("CST")
-                sec_token = resp.headers.get("X-SECURITY-TOKEN")
-                sess_data = json.loads(resp.read().decode("utf-8"))
+            sess_resp_data: Optional[Dict[str, Any]] = None
+            cst: Optional[str] = None
+            sec_token: Optional[str] = None
+            for attempt in range(3):
+                sess_req = urllib.request.Request(
+                    f"{self.base_url}/session",
+                    data=json.dumps({"identifier": self.identifier, "password": self.password}).encode("utf-8"),
+                    headers={
+                        "X-CAP-API-KEY": self.api_key,
+                        "Content-Type": "application/json",
+                    },
+                    method="POST",
+                )
+                try:
+                    with urllib.request.urlopen(sess_req, timeout=8.0) as resp:
+                        cst = resp.headers.get("CST")
+                        sec_token = resp.headers.get("X-SECURITY-TOKEN")
+                        sess_resp_data = json.loads(resp.read().decode("utf-8"))
+                    break
+                except urllib.error.HTTPError as err:
+                    if err.code in (429, 502, 503, 504) and attempt < 2:
+                        time.sleep(1.0 * (attempt + 1))
+                        continue
+                    raise
+            sess_data = sess_resp_data or {}
 
             if not cst or not sec_token:
                 raise PermissionError("Capital.com DEMO session tokens missing.")
@@ -406,15 +482,20 @@ class CapitalComDemoAdapter:
             decimals = int(snap.get("decimalPlacesFactor", 5))
             min_size = float(rules.get("minDealSize", {}).get("value", 1.0))
             size_step = float(rules.get("minSizeIncrement", {}).get("value", min_size))
-            min_stop_pct = float(rules.get("minStopOrProfitDistance", {}).get("value", 0.05)) / 100.0
+            min_stop_rule = rules.get("minStopOrProfitDistance", {})
+            min_stop_val = float(min_stop_rule.get("value", 0.05))
+            live_ref = offer if direction == "BUY" else bid
+            if str(min_stop_rule.get("unit", "PERCENTAGE")).upper() == "POINTS":
+                min_stop_pct = min_stop_val / max(live_ref, 1e-9)
+            else:
+                min_stop_pct = min_stop_val / 100.0
             margin_factor_pct = float(inst_info.get("marginFactor", 5.0)) / 100.0
 
-            live_ref = offer if direction == "BUY" else bid
             strat_ref = max(float(strategy.entry_price), 1e-9)
             rel_stop_pct = max(
                 abs(float(strategy.entry_price) - float(strategy.stop_loss)) / strat_ref,
                 min_stop_pct * 2.5,
-                0.0020,
+                0.0012,
             )
             rel_tp_pct = max(
                 abs(float(strategy.take_profit) - float(strategy.entry_price)) / strat_ref,
@@ -428,43 +509,48 @@ class CapitalComDemoAdapter:
                 stop_level = round(offer * (1.0 + rel_stop_pct), decimals)
                 profit_level = round(bid * (1.0 - rel_tp_pct), decimals)
 
-            # Scale position size to 'Account google' actual available balance (~1,000 AUD)
-            # Active Leveraged Growth Sizing: targets 1.25%-2.25% equity risk (~A$13-A$23 risk -> +A$30 to +A$52 TP per winner)
-            # utilizing Capital.com CFD leverage (up to 28% of available margin per trade, preserving >=20% free margin buffer)
+            # Scale position size strictly to 'Account google' live equity (`balance` already includes `profitLoss`)
             bal_info = target_acc.get("balance", {})
-            total_eq_acc = float(bal_info.get("balance", 1000.0)) + float(bal_info.get("profitLoss", 0.0))
+            total_eq_acc = float(bal_info.get("balance", 1000.0))
             avail_acc = float(bal_info.get("available", total_eq_acc))
             if avail_acc < total_eq_acc * 0.22:
                 return None  # Preserve >=22% free-margin safety buffer on Account google
 
             acct_ccy = str(target_acc.get("currency", "AUD")).upper()
             inst_ccy = str(inst_info.get("currency", "USD")).upper()
-            fx_to_acct = 1.54 if (acct_ccy == "AUD" and inst_ccy == "USD") else (0.010 if (acct_ccy == "AUD" and inst_ccy == "JPY") else 1.0)
+            ccy_to_usd = {"USD": 1.0, "AUD": 0.65, "JPY": 0.0064, "CAD": 0.72, "EUR": 1.08, "GBP": 1.28, "CHF": 1.12}
+            fx_to_usd = ccy_to_usd.get(inst_ccy, 1.0)
+            acct_to_usd = ccy_to_usd.get(acct_ccy, 1.0)
+            fx_to_acct = fx_to_usd / max(acct_to_usd, 1e-9)
 
             risk_floor = 0.25 if total_eq_acc >= 10_000.0 else 0.75
             risk_ceil = 0.45 if total_eq_acc >= 10_000.0 else 1.25
             risk_pct = min(max(float(risk_approval.approved_risk_pct), risk_floor), risk_ceil) / 100.0
-            risk_budget_acct = max(total_eq_acc, avail_acc) * risk_pct
+            risk_budget_acct = total_eq_acc * risk_pct
             stop_dist_quote = max(abs(live_ref - stop_level), 1e-9)
             loss_per_unit_acct = stop_dist_quote * fx_to_acct
             raw_units_by_risk = risk_budget_acct / max(loss_per_unit_acct, 1e-9)
 
-            # Deploy up to 10% (on A$10k+ accounts) or 20% (on A$1k accounts) of available margin per position
             margin_share = 0.10 if total_eq_acc >= 10_000.0 else 0.20
             margin_per_unit_acct = live_ref * margin_factor_pct * fx_to_acct
             max_units_by_margin = (avail_acc * margin_share) / max(margin_per_unit_acct, 1e-9)
             target_units = min(raw_units_by_risk, max_units_by_margin)
 
+            if target_units < min_size and (min_size * loss_per_unit_acct) > risk_budget_acct * 1.45:
+                return None  # Refuse min-lot execution if it violates risk budget by >45%
+
             if size_step > 0:
-                step_decimals = max(0, int(round(-math.log10(size_step)))) if size_step < 1 else 0
-                snapped = math.floor(target_units / size_step) * size_step
-                live_size = round(max(snapped, min_size), step_decimals)
+                step_dec = Decimal(str(size_step))
+                snapped_dec = (Decimal(str(max(target_units, min_size))) / step_dec).to_integral_value(rounding=ROUND_DOWN) * step_dec
+                live_size = float(max(snapped_dec, Decimal(str(min_size))))
             else:
                 live_size = max(round(target_units, 4), min_size)
 
             # Final margin sanity check against 'Account google' available funds
             if live_size * margin_per_unit_acct > avail_acc * 0.50:
                 return None
+
+            actual_risk_usd = round(stop_dist_quote * live_size * fx_to_usd, 2)
 
             pos_payload = {
                 "epic": epic,
@@ -487,7 +573,7 @@ class CapitalComDemoAdapter:
             if not deal_ref:
                 return None
 
-            # Confirm deal acceptance on 'Account google'
+            # Confirm deal acceptance & resolve opened position dealId on 'Account google'
             deal_id = str(deal_ref)
             deal_status = "SUBMITTED"
             fill_price = live_ref
@@ -501,7 +587,10 @@ class CapitalComDemoAdapter:
                 deal_status = str(conf.get("dealStatus", "ACCEPTED"))
                 if deal_status == "REJECTED":
                     return None
-                if conf.get("dealId"):
+                affected = conf.get("affectedDeals") or []
+                if affected and isinstance(affected, list) and affected[0].get("dealId"):
+                    deal_id = str(affected[0]["dealId"])
+                elif conf.get("dealId"):
                     deal_id = str(conf["dealId"])
                 if conf.get("level"):
                     fill_price = float(conf["level"])
@@ -515,46 +604,115 @@ class CapitalComDemoAdapter:
                 "entry_price": fill_price,
                 "stop_loss": stop_level,
                 "take_profit": profit_level,
+                "actual_risk_usd": actual_risk_usd,
                 "account_currency": acct_ccy,
                 "available_before": avail_acc,
             }
         except (UnauthorizedSubAccountError, RealMoneyExecutionBlockedError):
             raise
-        except (urllib.error.URLError, TimeoutError, OSError, ValueError, KeyError):
+        except urllib.error.HTTPError as herr:
+            try:
+                body_txt = herr.read().decode("utf-8", errors="ignore")[:240]
+            except Exception:
+                body_txt = ""
+            print(f"[BrokerAdapter] Order rejected HTTP {herr.code} on {epic} ({direction}): {body_txt}")
+            return None
+        except (urllib.error.URLError, TimeoutError, OSError, ValueError, KeyError) as exc:
+            print(f"[BrokerAdapter] Order failed on {epic} ({direction}): {type(exc).__name__}: {exc}")
+            return None
+
+    def get_recent_closed_activities(self, hours_back: int = 36) -> List[Dict[str, Any]]:
+        """Query Capital.com /history/activity in <=23h chunks to resolve exact closed levels & timestamps."""
+        if not self.has_remote_credentials:
+            return []
+        now_utc = datetime.now(timezone.utc)
+        start_utc = now_utc - timedelta(hours=max(1, hours_back))
+        activities: List[Dict[str, Any]] = []
+        cur = start_utc
+        while cur < now_utc:
+            nxt = min(cur + timedelta(hours=23), now_utc)
+            f_s = cur.strftime("%Y-%m-%dT%H:%M:%S")
+            t_s = nxt.strftime("%Y-%m-%dT%H:%M:%S")
+            try:
+                res = self._request_json_with_retry("GET", f"/history/activity?from={f_s}&to={t_s}&detailed=true")
+                activities.extend(res.get("activities", []) or [])
+            except Exception:
+                pass
+            cur = nxt + timedelta(seconds=1)
+        return activities
+
+    def get_recent_trade_transactions(self, hours_back: int = 36) -> List[Dict[str, Any]]:
+        """Query Capital.com /history/transactions in <=23h chunks for exact realized account-currency PnL."""
+        if not self.has_remote_credentials:
+            return []
+        now_utc = datetime.now(timezone.utc)
+        start_utc = now_utc - timedelta(hours=max(1, hours_back))
+        txs: List[Dict[str, Any]] = []
+        cur = start_utc
+        while cur < now_utc:
+            nxt = min(cur + timedelta(hours=23), now_utc)
+            f_s = cur.strftime("%Y-%m-%dT%H:%M:%S")
+            t_s = nxt.strftime("%Y-%m-%dT%H:%M:%S")
+            try:
+                res = self._request_json_with_retry("GET", f"/history/transactions?from={f_s}&to={t_s}")
+                for item in res.get("transactions", []) or []:
+                    if item.get("transactionType") == "TRADE":
+                        txs.append(item)
+            except Exception:
+                pass
+            cur = nxt + timedelta(seconds=1)
+        return txs
+
+    def get_recent_hourly_closes(self, epic: str, count: int = 30) -> List[float]:
+        """Lightweight single-endpoint hourly close fetch for active trade management."""
+        if not self.has_remote_credentials:
+            return []
+        try:
+            res = self._request_json_with_retry("GET", f"/prices/{epic}?resolution=HOUR&max={int(count)}")
+            closes = []
+            for bar in res.get("prices", []) or []:
+                cp = bar.get("closePrice", {})
+                if "bid" in cp and "ask" in cp:
+                    closes.append(0.5 * (float(cp["bid"]) + float(cp["ask"])))
+            return closes
+        except Exception:
+            return []
+
+    def get_lightweight_mid_quote(self, epic: str) -> Optional[float]:
+        """Fetch current mid quote with a single /markets/{epic} call."""
+        if not self.has_remote_credentials:
+            return None
+        try:
+            mkt = self._request_json_with_retry("GET", f"/markets/{epic}")
+            snap = mkt.get("snapshot", {})
+            bid = snap.get("bid")
+            offer = snap.get("offer")
+            if bid is not None and offer is not None:
+                return 0.5 * (float(bid) + float(offer))
+            return None
+        except Exception:
             return None
 
     def update_open_position_sl_tp(
         self,
         deal_id: str,
         stop_level: float,
-        profit_level: float,
+        profit_level: Optional[float] = None,
     ) -> bool:
-        """AI Trade Lifecycle Manager: actively trail stopLevel / profitLevel inside Account google."""
+        """AI Trade Lifecycle Manager: actively trail stopLevel (and optional profitLevel) inside Account google."""
         if not self.has_remote_credentials or not deal_id or deal_id.startswith("DEMO-"):
             return False
+        payload: Dict[str, Any] = {
+            "guaranteedStop": False,
+            "stopLevel": stop_level,
+        }
+        if profit_level is not None:
+            payload["profitLevel"] = profit_level
         try:
-            cst, sec_token, _ = self._open_locked_account_google_session()
-            req = urllib.request.Request(
-                f"{self.base_url}/positions/{deal_id}",
-                data=json.dumps(
-                    {
-                        "guaranteedStop": False,
-                        "stopLevel": stop_level,
-                        "profitLevel": profit_level,
-                    }
-                ).encode("utf-8"),
-                headers={
-                    "X-CAP-API-KEY": self.api_key,
-                    "CST": cst,
-                    "X-SECURITY-TOKEN": sec_token,
-                    "Content-Type": "application/json",
-                },
-                method="PUT",
-            )
-            with urllib.request.urlopen(req, timeout=8.0) as resp:
-                _ = resp.read()
+            self._request_json_with_retry("PUT", f"/positions/{deal_id}", payload=payload, timeout=8.0)
             return True
-        except (urllib.error.URLError, TimeoutError, OSError, ValueError, PermissionError):
+        except Exception as exc:
+            print(f"[BrokerAdapter] update_open_position_sl_tp failed for {deal_id}: {exc}")
             return False
 
     def close_open_position(self, deal_id: str) -> bool:
@@ -562,18 +720,8 @@ class CapitalComDemoAdapter:
         if not self.has_remote_credentials or not deal_id or deal_id.startswith("DEMO-"):
             return False
         try:
-            cst, sec_token, _ = self._open_locked_account_google_session()
-            req = urllib.request.Request(
-                f"{self.base_url}/positions/{deal_id}",
-                headers={
-                    "X-CAP-API-KEY": self.api_key,
-                    "CST": cst,
-                    "X-SECURITY-TOKEN": sec_token,
-                },
-                method="DELETE",
-            )
-            with urllib.request.urlopen(req, timeout=8.0) as resp:
-                _ = resp.read()
+            self._request_json_with_retry("DELETE", f"/positions/{deal_id}", timeout=8.0)
             return True
-        except (urllib.error.URLError, TimeoutError, OSError, ValueError, PermissionError):
+        except Exception as exc:
+            print(f"[BrokerAdapter] close_open_position failed for {deal_id}: {exc}")
             return False

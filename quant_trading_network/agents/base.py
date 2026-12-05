@@ -218,6 +218,7 @@ class SpecialistAgent(ABC):
         MarketClass.FOREX,
         MarketClass.GOLD,
         MarketClass.CRYPTO,
+        MarketClass.EQUITIES,
     }
     seed_accuracy: float = 0.56
     seed_brier: float = 0.215

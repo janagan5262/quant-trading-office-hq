@@ -321,3 +321,367 @@ def test_office_state_unified_telemetry_contract() -> None:
     assert any(a["active_in_latest"] for a in office["agents"])
     for a in office["agents"]:
         assert a["active_in_latest"] is (a["agent_id"] in active_set)
+
+
+def test_short_trade_post_trade_calibration_direction_is_not_inverted() -> None:
+    db = IntelligenceDatabase(":memory:")
+    orch = ChiefIntelligenceOrchestrator(db=db)
+    ctx = build_market_scenario("XAUUSD", Timeframe.H1, "GOLD_TREND_BREAKOUT", seed=77)
+    # Invert closes smoothly to capture a bearish decision or inspect directional reports directly
+    dec = asyncio.run(orch.evaluate_opportunity(ctx, force_full_pipeline=True))
+
+    db.log_demo_trade_open(
+        deal_id="DEAL-SHORT-WIN",
+        decision_id=dec.decision_id,
+        instrument="XAUUSD",
+        direction="SELL",
+        strategy_id="STRAT_VOL_SQUEEZE_BRK_V2",
+        entry_price=3650.0,
+        stop_loss=3670.0,
+        take_profit=3600.0,
+        units=1.0,
+        risk_usd=50.0,
+    )
+    res_win = orch.evaluate_closed_demo_trade(
+        deal_id="DEAL-SHORT-WIN",
+        exit_price=3620.0,
+        realized_pnl_usd=30.0,
+        realized_r=1.5,
+    )
+    # Winning SELL means market went DOWN (realized_direction == -1), NOT +1
+    assert res_win["realized_direction"] == -1
+
+    # Winning BUY means market went UP (+1); losing SELL means market went UP (+1)
+    dec2 = asyncio.run(orch.evaluate_opportunity(ctx, force_full_pipeline=True))
+    db.log_demo_trade_open(
+        deal_id="DEAL-SHORT-LOSS",
+        decision_id=dec2.decision_id,
+        instrument="XAUUSD",
+        direction="SELL",
+        strategy_id="STRAT_VOL_SQUEEZE_BRK_V2",
+        entry_price=3650.0,
+        stop_loss=3670.0,
+        take_profit=3600.0,
+        units=1.0,
+        risk_usd=50.0,
+    )
+    res_loss = orch.evaluate_closed_demo_trade(
+        deal_id="DEAL-SHORT-LOSS",
+        exit_price=3670.0,
+        realized_pnl_usd=-20.0,
+        realized_r=-1.0,
+    )
+    assert res_loss["realized_direction"] == 1
+
+
+def test_equities_activate_full_directional_specialists() -> None:
+    db = IntelligenceDatabase(":memory:")
+    orch = ChiefIntelligenceOrchestrator(db=db)
+    ctx = build_market_scenario("US100", Timeframe.H1, "GOLD_TREND_BREAKOUT", seed=42)
+    dec = asyncio.run(orch.evaluate_opportunity(ctx, force_full_pipeline=True))
+
+    active = set(dec.activated_agent_ids)
+    assert "agent_14_trend" in active
+    assert "agent_27_xgboost_lightgbm" in active
+    assert len(active) >= 20
+
+
+def test_strategy_sign_alignment_blocks_inverted_ou_and_stat_arb() -> None:
+    from quant_trading_network.agents.team5_strategy import StrategyGeneratorAgent
+    from quant_trading_network.schemas import StrategyLifecycleStatus
+
+    db = IntelligenceDatabase(":memory:")
+    ctx = build_market_scenario("EURUSD", Timeframe.H1, "MEAN_REVERSION_EXTREME", seed=42)
+    # Force net_dir BULLISH even though closes[-1] > ma30 (+3 sigma upside stretch -> OU must want SELL, not BUY!)
+    shared = {
+        "preliminary_direction": DirectionalAssessment.BULLISH,
+        "model_drift_psi": 0.08,
+    }
+    agent33 = StrategyGeneratorAgent()
+    agent33.analyze(ctx, shared)
+    cands = {c.strategy_id: c for c in shared["strategy_candidates"]}
+
+    ou_cand = cands["STRAT_OU_MEAN_REV_V2"]
+    assert MarketRegime.TRENDING_LOW_VOL not in ou_cand.applicable_regimes
+    assert MarketRegime.MEAN_REVERTING_RANGE in ou_cand.applicable_regimes
+    assert ou_cand.lifecycle_status == StrategyLifecycleStatus.CANDIDATE
+
+
+def test_subagent_risk_penalties_dampen_bearish_conviction() -> None:
+    from quant_trading_network.schemas import (
+        EvidenceItem,
+        EvidenceReport,
+        HistoricalValidationRef,
+        MarketClass,
+        TeamID,
+    )
+
+    db = IntelligenceDatabase(":memory:")
+    orch = ChiefIntelligenceOrchestrator(db=db)
+    ctx = build_market_scenario("EURUSD", Timeframe.H1, "CRYPTO_VOL_SHOCK_SUBAGENT", seed=42)
+
+    clusters = [
+        EvidenceCluster.TREND_BREAKOUT,
+        EvidenceCluster.MOMENTUM_OSCILLATORS,
+        EvidenceCluster.MARKET_STRUCTURE if hasattr(EvidenceCluster, "MARKET_STRUCTURE") else EvidenceCluster.STRUCTURE_LIQUIDITY_ZONES,
+    ]
+    bear_reports = []
+    for idx, cl in enumerate(clusters):
+        ev = EvidenceItem(
+            claim="Bearish impulse",
+            metric_name="bear_sig",
+            metric_value=-0.85,
+            data_source="Test",
+            timestamp="2026-12-05T00:00:00Z",
+            method="Test",
+            confidence=0.80,
+            limitations="None",
+            historical_validation="Valid",
+        )
+
+        bear_reports.append(
+            EvidenceReport(
+                agent_id=f"test_bear_{idx}",
+                agent_number=14 + idx,
+                agent_name=f"Bear {idx}",
+                agent_version="2.1.0",
+                team=TeamID.TEAM_2_TECHNICAL,
+                cluster=cl,
+                analysis_timestamp="2026-12-05T00:00:00Z",
+                instrument="EURUSD",
+                market_class=MarketClass.FOREX,
+                timeframe=Timeframe.H1,
+                directional_assessment=DirectionalAssessment.BEARISH,
+                signal_strength=-0.85,
+                confidence=0.80,
+                uncertainty=0.20,
+                evidence=[ev],
+                data_sources=["Test"],
+                methodology="Test",
+                historical_performance=HistoricalValidationRef(100, 0.6, 0.2, 1.2, "Test", "Test"),
+                limitations=["None"],
+                contradictory_evidence=[],
+                recommendation="SELL",
+            )
+        )
+
+    agg_clean = orch.aggregator.aggregate(
+        ctx=ctx,
+        reports=bear_reports,
+        regime=MarketRegime.TRENDING_LOW_VOL,
+        estimated_cost_r=0.05,
+        subagent_conf_adj=0.0,
+    )
+    agg_penalized = orch.aggregator.aggregate(
+        ctx=ctx,
+        reports=bear_reports,
+        regime=MarketRegime.TRENDING_LOW_VOL,
+        estimated_cost_r=0.05,
+        subagent_conf_adj=-0.22,
+    )
+    assert agg_penalized.calibrated_probability < agg_clean.calibrated_probability
+
+
+def test_currency_leg_cap_unconditional_quarantine_and_post_exit_cooldown() -> None:
+    # 1. Currency leg exposure cap: holding 2 long-USD bets (EURUSD SELL + GBPUSD SELL) blocks 3rd long-USD bet
+    db = IntelligenceDatabase(":memory:")
+    orch = ChiefIntelligenceOrchestrator(db=db)
+    usd_crowded = PortfolioSnapshot(
+        equity_usd=20_000.0,
+        peak_equity_usd=20_000.0,
+        daily_pnl_usd=0.0,
+        open_positions=[
+            {"instrument": "EURUSD", "direction": "SELL", "notional_usd": 20_000.0, "risk_pct": 0.4},
+            {"instrument": "GBPUSD", "direction": "SELL", "notional_usd": 20_000.0, "risk_pct": 0.4},
+        ],
+    )
+    ctx_usdjpy = build_market_scenario("USDJPY", Timeframe.H1, "GOLD_TREND_BREAKOUT", seed=42, portfolio_override=usd_crowded)
+    dec_leg = asyncio.run(orch.evaluate_opportunity(ctx_usdjpy, force_full_pipeline=True))
+    assert dec_leg.outcome != FinalDecisionOutcome.APPROVED_DEMO_TRADE
+
+    # 2. Post-exit cooldown: winning trade closed 10 minutes ago blocks immediate re-entry on same instrument
+    db2 = IntelligenceDatabase(":memory:")
+    orch2 = ChiefIntelligenceOrchestrator(db=db2)
+    ctx_gold = build_market_scenario("XAUUSD", Timeframe.H1, "GOLD_TREND_BREAKOUT", seed=42)
+    db2.log_demo_trade_open(
+        deal_id="DEAL-WIN-RECENT",
+        decision_id="DEC-XAUUSD-OLD",
+        instrument="XAUUSD",
+        direction="BUY",
+        strategy_id="STRAT_VOL_SQUEEZE_BRK_V2",
+        entry_price=3600.0,
+        stop_loss=3580.0,
+        take_profit=3650.0,
+        units=1.0,
+        risk_usd=20.0,
+    )
+    from datetime import datetime, timedelta, timezone
+
+    recent_iso = (datetime.now(timezone.utc) - timedelta(minutes=10)).isoformat()
+    db2.close_demo_trade("DEAL-WIN-RECENT", 3650.0, 50.0, 2.5, closed_at=recent_iso)
+    dec_cd = asyncio.run(orch2.evaluate_opportunity(ctx_gold, force_full_pipeline=True))
+    assert dec_cd.outcome == FinalDecisionOutcome.REJECTED
+    assert any("POST-EXIT COOLDOWN" in r for r in dec_cd.reasons_for_decision)
+
+    # 3. Unconditional strategy quarantine blocks toxic strategy even in TRENDING_LOW_VOL
+    for idx in range(3):
+        did = f"DEAL-TOXIC-{idx}"
+        db2.log_demo_trade_open(
+            deal_id=did,
+            decision_id=f"DEC-TOX-{idx}",
+            instrument="EURUSD",
+            direction="BUY",
+            strategy_id="STRAT_TREND_PULLBACK_V3",
+            entry_price=1.08,
+            stop_loss=1.075,
+            take_profit=1.09,
+            units=1000.0,
+            risk_usd=5.0,
+        )
+        old_iso = (datetime.now(timezone.utc) - timedelta(hours=10 + idx)).isoformat()
+        db2.close_demo_trade(did, 1.075, -5.0, -0.5, closed_at=old_iso)
+    ms = db2.get_mistake_prevention_state()
+    assert ms["strategy_stats"]["STRAT_TREND_PULLBACK_V3"]["avg_r"] < -0.25
+
+
+def test_db_prune_and_compact_preserves_trades_and_shrinks_bloat(tmp_path: object) -> None:
+    import sqlite3
+    from pathlib import Path
+
+    p = Path(str(tmp_path)) / "bloat_test.db"
+    db = IntelligenceDatabase(p)
+    orch = ChiefIntelligenceOrchestrator(db=db)
+    db.log_demo_trade_open(
+        deal_id="DEAL-KEEP-1",
+        decision_id="DEC-KEEP-1",
+        instrument="XAUUSD",
+        direction="BUY",
+        strategy_id="STRAT_VOL_SQUEEZE_BRK_V2",
+        entry_price=3600.0,
+        stop_loss=3580.0,
+        take_profit=3650.0,
+        units=1.0,
+        risk_usd=20.0,
+    )
+    conn = sqlite3.connect(str(p))
+    blob = "X" * 4000
+    for i in range(400):
+        conn.execute(
+            "INSERT INTO research_history (decision_id, timestamp, instrument, timeframe, agent_id, report_json) VALUES (?, ?, ?, ?, ?, ?)",
+            (f"DEC-OLD-{i}", "2026-12-01T00:00:00Z", "XAUUSD", "H1", "agent_01", blob),
+        )
+        conn.execute(
+            "INSERT OR REPLACE INTO decision_history (decision_id, timestamp, instrument, market_class, timeframe, regime, outcome, direction, strategy_id, expected_probability, expected_outcome_r, confidence, risk_approved, veto_exercised, activated_count, decision_json) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
+            (f"DEC-OLD-{i}", f"2026-12-01T00:{i % 60:02d}:00Z", "XAUUSD", "GOLD", "H1", "UNKNOWN", "NO TRADE", "NO_SIGNAL", None, 0.5, 0.0, 0.5, 0, 0, 7, blob),
+        )
+    conn.commit()
+    conn.close()
+
+    res = db.prune_and_maintain(max_decisions=50, max_predictions=100, force_compact=True)
+    assert res["compacted"] is True
+    assert res["after_bytes"] < res["before_bytes"]
+    assert len(db.get_open_demo_trades()) == 1
+    assert len(db.get_agent_leaderboard()) == 51
+    assert db.count_decisions() <= 52
+
+
+def test_trade_manager_immutable_one_r_and_five_decimal_rounding() -> None:
+    from quant_trading_network.server import QuantNetworkService
+
+    svc = QuantNetworkService(db_path=":memory:", auto_pilot_enabled=False, auto_interval_seconds=300)
+
+    class _StubBroker:
+        has_remote_credentials = True
+        target_account_name = "Account google"
+        target_account_id = "333550737915466014"
+        REAL_MONEY_HARD_DISABLED = True
+        base_url = "https://demo-api-capital.backend-capital.com/api/v1"
+
+        def __init__(self) -> None:
+            self.updates = []
+
+        def get_locked_account_summary(self):
+            return {
+                "currency": "AUD",
+                "balance": {"balance": 20000.0, "deposit": 20000.0, "profitLoss": 0.0, "available": 19500.0},
+                "open_positions": [
+                    {
+                        "market": {
+                            "epic": "AUDUSD_ZERO",
+                            "marketStatus": "TRADEABLE",
+                            "bid": 0.66515,
+                            "offer": 0.66520,
+                            "decimalPlacesFactor": 5,
+                        },
+                        "position": {
+                            "dealId": "DEAL-AUD-1",
+                            "direction": "BUY",
+                            "level": 0.66350,
+                            "stopLevel": 0.66200,
+                            "profitLevel": 0.66650,
+                            "size": 10000.0,
+                        },
+                    },
+                    {
+                        "market": {
+                            "epic": "GOLD",
+                            "marketStatus": "TRADEABLE",
+                            "bid": 3657.0,
+                            "offer": 3657.4,
+                            "decimalPlacesFactor": 2,
+                        },
+                        "position": {
+                            "dealId": "DEAL-TREND-1",
+                            "direction": "BUY",
+                            "level": 3650.0,
+                            "stopLevel": 3630.0,
+                            "profitLevel": 3695.0,
+                            "size": 1.0,
+                        },
+                    },
+                ],
+            }
+
+        def get_recent_hourly_closes(self, epic: str, count: int = 30):
+            return [3640.0] * 28 + [3658.0, 3657.0]
+
+        def update_open_position_sl_tp(self, deal_id: str, stop_level: float, profit_level=None) -> bool:
+            self.updates.append((deal_id, stop_level, profit_level))
+            return True
+
+    stub = _StubBroker()
+    svc.orchestrator.broker = stub
+    svc.db.log_demo_trade_open(
+        deal_id="DEAL-AUD-1",
+        decision_id="DEC-AUD-1",
+        instrument="AUDUSD",
+        direction="BUY",
+        strategy_id="STRAT_VOL_SQUEEZE_BRK_V2",
+        entry_price=0.66350,
+        stop_loss=0.66200,
+        take_profit=0.66650,
+        units=10000.0,
+        risk_usd=15.0,
+    )
+    svc.db.log_demo_trade_open(
+        deal_id="DEAL-TREND-1",
+        decision_id="DEC-TREND-1",
+        instrument="XAUUSD",
+        direction="BUY",
+        strategy_id="STRAT_TREND_PULLBACK_V3",
+        entry_price=3650.0,
+        stop_loss=3630.0,
+        take_profit=3695.0,
+        units=1.0,
+        risk_usd=20.0,
+    )
+
+    actions = svc.manage_open_positions_with_ai()
+    assert actions == 1
+    assert len(stub.updates) == 1
+    did, new_sl, new_tp = stub.updates[0]
+    assert did == "DEAL-AUD-1"
+    # Stage-1 BE on AUDUSD must use 5-decimal precision (0.66365), NOT 0.66!
+    assert abs(new_sl - 0.66365) < 1e-6
+    assert new_tp is None
+    # STRAT_TREND_PULLBACK_V3 at +0.35R must NOT trigger Equilibrium Stall Guard!

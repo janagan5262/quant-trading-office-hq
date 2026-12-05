@@ -72,10 +72,10 @@ class PositionSizingAgent(SpecialistAgent):
         full_kelly = max(0.0, p - (1.0 - p) / b)
         is_live_growth = ctx.scenario_tag == "REAL_CAPITAL_LIVE_MARKET"
         is_scale_tier = is_live_growth and ctx.portfolio.equity_usd >= 8_000.0
-        max_risk_cap = 1.15 if is_scale_tier else (2.25 if is_live_growth else self.HARD_MAX_RISK_PCT)
+        max_risk_cap = 0.85 if is_scale_tier else (1.50 if is_live_growth else self.HARD_MAX_RISK_PCT)
         kelly_scale = 5.0 if is_scale_tier else (8.5 if is_live_growth else 6.25)
-        base_target_cap = 1.10 if is_scale_tier else (2.25 if is_live_growth else 0.55)
-        min_floor = 0.70 if is_scale_tier else (1.25 if is_live_growth else 0.25)
+        base_target_cap = 0.85 if is_scale_tier else (1.50 if is_live_growth else 0.55)
+        min_floor = 0.65 if is_scale_tier else (0.90 if is_live_growth else 0.25)
         regime_mult = 0.70 if (is_live_growth and regime in (MarketRegime.TRENDING_HIGH_VOL, MarketRegime.CRISIS_VOL_SHOCK)) else (
             0.55 if regime in (MarketRegime.TRENDING_HIGH_VOL, MarketRegime.CRISIS_VOL_SHOCK) else 1.0
         )
@@ -87,15 +87,16 @@ class PositionSizingAgent(SpecialistAgent):
             risk_pct = float(np.clip(max(min_floor * regime_mult * dd_throttle, risk_pct), 0.10, max_risk_cap))
 
         equity = ctx.portfolio.equity_usd
-        heat_limit = 9.50 if is_live_growth else 2.35
+        heat_limit = 3.50 if is_live_growth else 2.35
         open_heat_pct = sum(float(p.get("risk_pct", 0.5)) for p in ctx.portfolio.open_positions)
         avail_heat_pct = max(0.0, heat_limit - open_heat_pct)
         risk_pct = min(risk_pct, avail_heat_pct)
 
         risk_usd = equity * (risk_pct / 100.0)
         stop_dist = max(abs(selected.entry_price - selected.stop_loss), ctx.pip_size * 3.0)
-        units = round(risk_usd / stop_dist, 4)
-        notional_usd = units * selected.entry_price
+        quote_to_usd = 0.0064 if ctx.instrument.endswith("JPY") else (0.72 if ctx.instrument.endswith("CAD") else 1.0)
+        units = round(risk_usd / max(stop_dist * quote_to_usd, 1e-9), 4)
+        notional_usd = units * selected.entry_price * quote_to_usd
 
         closes = ctx.primary_df["close"].to_numpy(dtype=float)
         log_ret = np.diff(np.log(closes[-65:]))
@@ -103,15 +104,15 @@ class PositionSizingAgent(SpecialistAgent):
         t_99_4b = abs(float(stats.t.ppf(0.005, df=4))) * sd_1b * np.sqrt(4.0)
         worst_hist_4b = float(np.max(np.abs(np.convolve(log_ret, np.ones(4), mode="valid")))) if len(log_ret) >= 4 else t_99_4b
         tail_move_pct = max(t_99_4b, worst_hist_4b * 1.10, 1e-6)
-        cvar_frac = 0.048 if is_scale_tier else (0.088 if is_live_growth else 0.029)
-        lev_cap = 15.0 if is_live_growth else 3.0
+        cvar_frac = 0.038 if is_scale_tier else (0.055 if is_live_growth else 0.029)
+        lev_cap = 5.0 if is_live_growth else 3.0
         max_notional_cvar = (equity * cvar_frac) / tail_move_pct
         max_notional = min(equity * lev_cap, max_notional_cvar)
 
         if notional_usd > max_notional and selected.entry_price > 0:
             notional_usd = max_notional
-            units = round(notional_usd / selected.entry_price, 4)
-            risk_usd = units * stop_dist
+            units = round(notional_usd / max(selected.entry_price * quote_to_usd, 1e-9), 4)
+            risk_usd = units * stop_dist * quote_to_usd
             risk_pct = (risk_usd / max(equity, 1.0)) * 100.0
 
         shared_state["proposed_risk_pct"] = round(risk_pct, 4)
@@ -187,8 +188,8 @@ class PortfolioExposureAgent(SpecialistAgent):
         shared_state["usd_factor_concentration"] = round(usd_concentration, 4)
 
         is_live_growth = ctx.scenario_tag == "REAL_CAPITAL_LIVE_MARKET"
-        heat_max = 10.0 if is_live_growth else 2.5
-        usd_max = 22.0 if is_live_growth else 4.0
+        heat_max = 3.5 if is_live_growth else 2.5
+        usd_max = 4.5 if is_live_growth else 4.0
         contradictions: List[str] = []
         if total_heat_pct > heat_max:
             contradictions.append(f"Total open portfolio heat ({total_heat_pct:.2f}%) exceeds {heat_max:.2f}% limit.")
@@ -250,9 +251,9 @@ class DrawdownCircuitBreakerAgent(SpecialistAgent):
         weekly_loss_pct = max(0.0, -p.weekly_pnl_usd / max(p.equity_usd, 1.0) * 100.0)
 
         is_live_growth = ctx.scenario_tag == "REAL_CAPITAL_LIVE_MARKET"
-        dd_cap = 15.0 if is_live_growth else self.MAX_DRAWDOWN_PCT
-        day_cap = 6.0 if is_live_growth else self.MAX_DAILY_LOSS_PCT
-        wk_cap = 12.0 if is_live_growth else self.MAX_WEEKLY_LOSS_PCT
+        dd_cap = self.MAX_DRAWDOWN_PCT
+        day_cap = 3.0 if is_live_growth else self.MAX_DAILY_LOSS_PCT
+        wk_cap = 6.0 if is_live_growth else self.MAX_WEEKLY_LOSS_PCT
 
         breaker_tripped = (
             dd_pct >= dd_cap
@@ -340,7 +341,7 @@ class StressTestingAgent(SpecialistAgent):
         shared_state["stress_gap_loss_pct"] = round(unhedged_gap_loss_pct, 4)
 
         is_live_growth = ctx.scenario_tag == "REAL_CAPITAL_LIVE_MARKET"
-        tail_cap = 9.5 if is_live_growth else 3.5
+        tail_cap = 5.0 if is_live_growth else 3.5
         contradictions: List[str] = []
         if unhedged_gap_loss_pct > tail_cap:
             contradictions.append(
@@ -451,15 +452,15 @@ class IndependentRiskOfficerAgent(SpecialistAgent):
         )
 
         is_live_growth = ctx.scenario_tag == "REAL_CAPITAL_LIVE_MARKET"
-        max_r_pct = 2.50 if is_live_growth else 0.75
-        max_pos_lev = 15.0 if is_live_growth else 3.0
-        max_dd = 15.0 if is_live_growth else 8.0
-        max_day = 6.0 if is_live_growth else 2.0
-        max_wk = 12.0 if is_live_growth else 4.0
-        max_gross_lev = 30.0 if is_live_growth else 5.0
-        max_usd_conc = 22.0 if is_live_growth else 4.0
-        max_heat = 10.0 if is_live_growth else 2.5
-        max_stress = 9.5 if is_live_growth else 3.5
+        max_r_pct = 1.50 if is_live_growth else 0.75
+        max_pos_lev = 5.0 if is_live_growth else 3.0
+        max_dd = 8.0
+        max_day = 3.0 if is_live_growth else 2.0
+        max_wk = 6.0 if is_live_growth else 4.0
+        max_gross_lev = 10.0 if is_live_growth else 5.0
+        max_usd_conc = 4.5 if is_live_growth else 4.0
+        max_heat = 3.5 if is_live_growth else 2.5
+        max_stress = 5.0 if is_live_growth else 3.5
 
         # 14 Mandatory Statutory Checks
         checks: Dict[str, bool] = {
@@ -483,23 +484,23 @@ class IndependentRiskOfficerAgent(SpecialistAgent):
         for check_name, passed in checks.items():
             if not passed:
                 detail = {
-                    "position_size": f"Position risk ({risk_pct:.2f}%) invalid or exceeds 0.75% hard cap.",
+                    "position_size": f"Position risk ({risk_pct:.2f}%) invalid or exceeds {max_r_pct:.2f}% hard cap.",
                     "account_exposure": (
                         f"Active position already open on {ctx.instrument} in Account google (duplicate stacking blocked)."
                         if already_open_same_inst
-                        else f"Single-position notional (${notional:,.0f}) exceeds 3.0x equity."
+                        else f"Single-position notional (${notional:,.0f}) exceeds {max_pos_lev:.1f}x equity."
                     ),
-                    "drawdown": f"Peak-to-trough drawdown ({dd_pct:.2f}%) >= 8.0% limit.",
-                    "daily_loss": f"Daily loss ({daily_loss:.2f}%) >= 2.0% limit.",
-                    "weekly_loss": f"Weekly loss ({weekly_loss:.2f}%) >= 4.0% limit.",
-                    "leverage": f"Effective portfolio leverage ({eff_lev:.2f}x) > 5.0x cap.",
-                    "correlation": f"Correlated USD factor exposure ({usd_conc:.2f}x) > 4.0x cap.",
+                    "drawdown": f"Peak-to-trough drawdown ({dd_pct:.2f}%) >= {max_dd:.1f}% limit.",
+                    "daily_loss": f"Daily loss ({daily_loss:.2f}%) >= {max_day:.1f}% limit.",
+                    "weekly_loss": f"Weekly loss ({weekly_loss:.2f}%) >= {max_wk:.1f}% limit.",
+                    "leverage": f"Effective portfolio leverage ({eff_lev:.2f}x) > {max_gross_lev:.1f}x cap.",
+                    "correlation": f"Correlated USD factor exposure ({usd_conc:.2f}x) > {max_usd_conc:.1f}x cap.",
                     "spread": f"Live spread ({spread_mult:.2f}x typical; {spread_to_stop_pct:.1f}% of stop) breaches execution safety.",
                     "volatility": f"Market is in {regime.value}; unhedged directional entry vetoed.",
                     "liquidity": f"Broker/quote health ({ctx.portfolio.broker_healthy}, age={ctx.portfolio.quote_age_seconds}s) or liquidity insufficient.",
                     "news_risk": f"Tier-1 macro news release in {ctx.macro.minutes_to_high_impact_news} min (<15 min embargo).",
                     "stop_loss_validity": "Stop-loss missing, inverted, <0.5 ATR, or R:R < 1.40.",
-                    "portfolio_risk": f"Portfolio heat ({heat_pct:.2f}%) or 99.5% stress gap loss ({stress_loss:.2f}%) exceeds cap.",
+                    "portfolio_risk": f"Portfolio heat ({heat_pct:.2f}%) or 99.5% stress gap loss ({stress_loss:.2f}%) exceeds {max_heat:.1f}%/{max_stress:.1f}% cap.",
                     "circuit_breakers": f"Circuit breaker tripped ({breaker}) or non-DEMO account mode ({ctx.portfolio.account_mode}).",
                 }[check_name]
                 veto_reasons.append(f"[{check_name.upper()}] {detail}")

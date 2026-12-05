@@ -14,7 +14,12 @@ from __future__ import annotations
 
 import json
 import math
+import os
+import shutil
 import sqlite3
+import tempfile
+import threading
+from datetime import datetime, timedelta, timezone
 from pathlib import Path
 from typing import Any, Dict, List, Optional, Tuple
 
@@ -42,6 +47,7 @@ class IntelligenceDatabase:
 
     def __init__(self, db_path: str | Path = ":memory:") -> None:
         self.db_path = str(db_path)
+        self._db_lock = threading.RLock()
         self._persistent_conn: Optional[sqlite3.Connection] = None
         if self.db_path == ":memory:":
             self._persistent_conn = sqlite3.connect(":memory:", check_same_thread=False)
@@ -51,15 +57,36 @@ class IntelligenceDatabase:
             try:
                 if not parent.exists():
                     parent.mkdir(parents=True, exist_ok=True)
-                test_conn = sqlite3.connect(self.db_path, timeout=5.0, check_same_thread=False)
-                test_conn.execute("PRAGMA journal_mode=MEMORY;")
-                test_conn.execute("CREATE TABLE IF NOT EXISTS _probe (x INT);")
+                test_conn = sqlite3.connect(self.db_path, timeout=15.0, check_same_thread=False)
+                test_conn.execute("PRAGMA temp_store=MEMORY;")
+                test_conn.execute("SELECT 1;").fetchone()
                 test_conn.close()
-            except (OSError, sqlite3.OperationalError):
-                # Graceful fallback when running on OneDrive/AppContainer restricted lock mounts
-                self.db_path = ":memory:"
-                self._persistent_conn = sqlite3.connect(":memory:", check_same_thread=False)
-                self._persistent_conn.row_factory = sqlite3.Row
+                # Self-heal bloated / near-full volumes (e.g., Railway /data volume at 500MB limit) BEFORE schema/writes
+                try:
+                    file_bytes = os.path.getsize(self.db_path) if os.path.exists(self.db_path) else 0
+                    free_bytes = shutil.disk_usage(parent).free
+                    if file_bytes > 35 * 1024 * 1024 or (file_bytes > 5 * 1024 * 1024 and free_bytes < 60 * 1024 * 1024):
+                        self.prune_and_maintain(force_compact=True)
+                except OSError:
+                    pass
+                wal_conn = sqlite3.connect(self.db_path, timeout=15.0, check_same_thread=False)
+                wal_conn.execute("PRAGMA journal_mode=WAL;")
+                wal_conn.execute("PRAGMA synchronous=NORMAL;")
+                wal_conn.execute("PRAGMA auto_vacuum=INCREMENTAL;")
+                wal_conn.execute("PRAGMA temp_store=MEMORY;")
+                wal_conn.execute("PRAGMA busy_timeout=15000;")
+                wal_conn.close()
+            except (OSError, sqlite3.OperationalError) as exc:
+                if "full" in str(exc).lower():
+                    try:
+                        self.prune_and_maintain(force_compact=True)
+                    except Exception:
+                        pass
+                else:
+                    # Graceful fallback only on unwritable / OneDrive-restricted mounts
+                    self.db_path = ":memory:"
+                    self._persistent_conn = sqlite3.connect(":memory:", check_same_thread=False)
+                    self._persistent_conn.row_factory = sqlite3.Row
         self._init_schema()
 
     def _connect(self) -> sqlite3.Connection:
@@ -67,8 +94,8 @@ class IntelligenceDatabase:
             return self._persistent_conn
         conn = sqlite3.connect(self.db_path, timeout=15.0, check_same_thread=False)
         conn.row_factory = sqlite3.Row
-        conn.execute("PRAGMA journal_mode=MEMORY;")
-        conn.execute("PRAGMA synchronous=NORMAL;")
+        conn.execute("PRAGMA temp_store=MEMORY;")
+        conn.execute("PRAGMA busy_timeout=15000;")
         return conn
 
     def _close_if_transient(self, conn: sqlite3.Connection) -> None:
@@ -132,6 +159,15 @@ class IntelligenceDatabase:
 
                 CREATE INDEX IF NOT EXISTS idx_agent_predictions_latest
                 ON agent_predictions_log (agent_id, id DESC);
+
+                CREATE INDEX IF NOT EXISTS idx_pred_dec_agent
+                ON agent_predictions_log (decision_id, agent_id);
+
+                CREATE TABLE IF NOT EXISTS kv_state (
+                    key TEXT PRIMARY KEY,
+                    value TEXT NOT NULL,
+                    updated_at TEXT NOT NULL
+                );
 
                 CREATE TABLE IF NOT EXISTS research_history (
                     id INTEGER PRIMARY KEY AUTOINCREMENT,
@@ -253,58 +289,59 @@ class IntelligenceDatabase:
         seed_brier: float = 0.22,
     ) -> None:
         """Idempotently register an agent with Shrinkage-calibrated initial baseline."""
-        conn = self._connect()
-        try:
-            row = conn.execute(
-                "SELECT agent_id FROM agent_metrics WHERE agent_id = ?", (agent_id,)
-            ).fetchone()
-            if row is not None:
-                return
-            correct = int(round(seed_trials * seed_accuracy))
-            fp = max(0, int(round((seed_trials - correct) * 0.55)))
-            fn = max(0, seed_trials - correct - fp)
-            reliability, weight = self._compute_shrunk_weight(
-                directional_n=seed_trials,
-                correct_n=correct,
-                sum_brier=seed_trials * seed_brier,
-                data_quality=0.96,
-                reproducibility=0.98,
-            )
-            conn.execute(
-                """
-                INSERT INTO agent_metrics (
-                    agent_id, agent_number, agent_name, agent_version, team, cluster,
-                    total_predictions, directional_predictions, correct_predictions,
-                    false_positives, false_negatives, sum_confidence, sum_brier_error,
-                    decision_quality_contribution, data_quality_avg, reproducibility_score,
-                    calibrated_reliability, evidence_weight, updated_at
-                ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
-                """,
-                (
-                    agent_id,
-                    agent_number,
-                    agent_name,
-                    agent_version,
-                    team,
-                    cluster,
-                    seed_trials,
-                    seed_trials,
-                    correct,
-                    fp,
-                    fn,
-                    seed_trials * seed_accuracy,
-                    seed_trials * seed_brier,
-                    round((seed_accuracy - 0.5) * 2.0, 4),
-                    0.96,
-                    0.98,
-                    reliability,
-                    weight,
-                    utc_now_iso(),
-                ),
-            )
-            conn.commit()
-        finally:
-            self._close_if_transient(conn)
+        with self._db_lock:
+            conn = self._connect()
+            try:
+                row = conn.execute(
+                    "SELECT agent_id FROM agent_metrics WHERE agent_id = ?", (agent_id,)
+                ).fetchone()
+                if row is not None:
+                    return
+                correct = int(round(seed_trials * seed_accuracy))
+                fp = max(0, int(round((seed_trials - correct) * 0.55)))
+                fn = max(0, seed_trials - correct - fp)
+                reliability, weight = self._compute_shrunk_weight(
+                    directional_n=seed_trials,
+                    correct_n=correct,
+                    sum_brier=seed_trials * seed_brier,
+                    data_quality=0.96,
+                    reproducibility=0.98,
+                )
+                conn.execute(
+                    """
+                    INSERT INTO agent_metrics (
+                        agent_id, agent_number, agent_name, agent_version, team, cluster,
+                        total_predictions, directional_predictions, correct_predictions,
+                        false_positives, false_negatives, sum_confidence, sum_brier_error,
+                        decision_quality_contribution, data_quality_avg, reproducibility_score,
+                        calibrated_reliability, evidence_weight, updated_at
+                    ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+                    """,
+                    (
+                        agent_id,
+                        agent_number,
+                        agent_name,
+                        agent_version,
+                        team,
+                        cluster,
+                        seed_trials,
+                        seed_trials,
+                        correct,
+                        fp,
+                        fn,
+                        seed_trials * seed_accuracy,
+                        seed_trials * seed_brier,
+                        round((seed_accuracy - 0.5) * 2.0, 4),
+                        0.96,
+                        0.98,
+                        reliability,
+                        weight,
+                        utc_now_iso(),
+                    ),
+                )
+                conn.commit()
+            finally:
+                self._close_if_transient(conn)
 
     @classmethod
     def _compute_shrunk_weight(
@@ -399,205 +436,213 @@ class IntelligenceDatabase:
         regime: MarketRegime,
         session: str,
     ) -> None:
-        conn = self._connect()
-        try:
-            for r in reports:
-                conn.execute(
-                    """
-                    INSERT INTO research_history (
-                        decision_id, timestamp, instrument, timeframe, agent_id, report_json
-                    ) VALUES (?, ?, ?, ?, ?, ?)
-                    """,
-                    (
-                        decision_id,
-                        r.analysis_timestamp,
-                        r.instrument,
-                        r.timeframe.value,
-                        r.agent_id,
-                        json.dumps(r.to_dict()),
-                    ),
-                )
-                conn.execute(
-                    """
-                    INSERT INTO agent_predictions_log (
-                        decision_id, timestamp, agent_id, agent_version, instrument,
-                        timeframe, regime, session, assessment, signal_strength, confidence
-                    ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
-                    """,
-                    (
-                        decision_id,
-                        r.analysis_timestamp,
-                        r.agent_id,
-                        r.agent_version,
-                        r.instrument,
-                        r.timeframe.value,
-                        regime.value,
-                        session,
-                        r.directional_assessment.value,
-                        r.signal_strength,
-                        r.confidence,
-                    ),
-                )
-            conn.commit()
-        finally:
-            self._close_if_transient(conn)
+        # Note: skip high-volume write-only `research_history` JSON blobs to prevent 500MB Railway volume exhaustion;
+        # lightweight `agent_predictions_log` preserves full Brier calibration, correlation, and telemetry.
+        with self._db_lock:
+            conn = self._connect()
+            try:
+                for r in reports:
+                    conn.execute(
+                        """
+                        INSERT INTO agent_predictions_log (
+                            decision_id, timestamp, agent_id, agent_version, instrument,
+                            timeframe, regime, session, assessment, signal_strength, confidence
+                        ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+                        """,
+                        (
+                            decision_id,
+                            r.analysis_timestamp,
+                            r.agent_id,
+                            r.agent_version,
+                            r.instrument,
+                            r.timeframe.value,
+                            regime.value,
+                            session,
+                            r.directional_assessment.value,
+                            r.signal_strength,
+                            r.confidence,
+                        ),
+                    )
+                conn.commit()
+            finally:
+                self._close_if_transient(conn)
 
     def record_post_trade_evaluation(
         self,
         decision_id: str,
         realized_return_r: float,
+        trade_direction: Optional[str] = None,
     ) -> Dict[str, Any]:
         """
         Post-trade learning loop: evaluate every agent's prediction on `decision_id`
-        against the realized move, updating Brier calibration, FP/FN counts, and
-        slice-level reliability with Bayesian shrinkage (never raw streak chasing).
+        against the actual realized MARKET move direction (accounting for BUY vs SELL!),
+        updating Brier calibration, FP/FN counts, and slice-level reliability with Bayesian shrinkage.
         """
-        realized_dir = 1 if realized_return_r > 0 else (-1 if realized_return_r < 0 else 0)
-        if realized_dir == 0:
+        if realized_return_r == 0:
             return {"updated_agents": 0, "note": "Flat realized return; calibration unchanged."}
 
-        conn = self._connect()
-        updated = 0
-        try:
-            rows = conn.execute(
-                """
-                SELECT id, agent_id, instrument, timeframe, regime, session,
-                       assessment, confidence
-                FROM agent_predictions_log
-                WHERE decision_id = ? AND realized_direction IS NULL
-                """,
-                (decision_id,),
-            ).fetchall()
-
-            for r in rows:
-                assessment = r["assessment"]
-                conf = float(np.clip(r["confidence"], 0.05, 0.95))
-                agent_id = r["agent_id"]
-
-                if assessment == DirectionalAssessment.BULLISH.value:
-                    pred_dir = 1
-                elif assessment == DirectionalAssessment.BEARISH.value:
-                    pred_dir = -1
-                else:
-                    # Non-directional report: record realized move without penalizing as false signal
-                    conn.execute(
-                        "UPDATE agent_predictions_log SET realized_direction = ?, brier_error = NULL WHERE id = ?",
-                        (realized_dir, r["id"]),
-                    )
-                    conn.execute(
-                        "UPDATE agent_metrics SET total_predictions = total_predictions + 1, updated_at = ? WHERE agent_id = ?",
-                        (utc_now_iso(), agent_id),
-                    )
-                    continue
-
-                is_correct = 1 if pred_dir == realized_dir else 0
-                prob_assigned = 0.5 + 0.5 * conf
-                brier = (prob_assigned - float(is_correct)) ** 2
-                fp_inc = 1 if (pred_dir == 1 and realized_dir == -1) else 0
-                fn_inc = 1 if (pred_dir == -1 and realized_dir == 1) else 0
-                contrib_delta = (1.0 if is_correct else -1.0) * abs(realized_return_r) * conf
-
-                conn.execute(
-                    "UPDATE agent_predictions_log SET realized_direction = ?, brier_error = ? WHERE id = ?",
-                    (realized_dir, brier, r["id"]),
-                )
-
-                curr = conn.execute(
-                    """
-                    SELECT directional_predictions, correct_predictions, sum_brier_error,
-                           data_quality_avg, reproducibility_score, decision_quality_contribution
-                    FROM agent_metrics WHERE agent_id = ?
-                    """,
-                    (agent_id,),
-                ).fetchone()
-                if curr is not None:
-                    new_dir_n = int(curr["directional_predictions"]) + 1
-                    new_corr = int(curr["correct_predictions"]) + is_correct
-                    new_brier = float(curr["sum_brier_error"]) + brier
-                    rel, weight = self._compute_shrunk_weight(
-                        directional_n=new_dir_n,
-                        correct_n=new_corr,
-                        sum_brier=new_brier,
-                        data_quality=float(curr["data_quality_avg"]),
-                        reproducibility=float(curr["reproducibility_score"]),
-                    )
-                    new_contrib = round(
-                        0.92 * float(curr["decision_quality_contribution"]) + 0.08 * contrib_delta,
-                        4,
-                    )
-                    conn.execute(
-                        """
-                        UPDATE agent_metrics
-                        SET total_predictions = total_predictions + 1,
-                            directional_predictions = ?,
-                            correct_predictions = ?,
-                            false_positives = false_positives + ?,
-                            false_negatives = false_negatives + ?,
-                            sum_confidence = sum_confidence + ?,
-                            sum_brier_error = ?,
-                            decision_quality_contribution = ?,
-                            calibrated_reliability = ?,
-                            evidence_weight = ?,
-                            updated_at = ?
-                        WHERE agent_id = ?
-                        """,
-                        (
-                            new_dir_n,
-                            new_corr,
-                            fp_inc,
-                            fn_inc,
-                            conf,
-                            new_brier,
-                            new_contrib,
-                            rel,
-                            weight,
-                            utc_now_iso(),
-                            agent_id,
-                        ),
-                    )
-                    for s_type, s_key in (
-                        ("ASSET", r["instrument"]),
-                        ("TIMEFRAME", r["timeframe"]),
-                        ("REGIME", r["regime"]),
-                        ("SESSION", r["session"]),
-                    ):
-                        s_curr = conn.execute(
-                            """
-                            SELECT predictions, correct, sum_brier
-                            FROM agent_slice_performance
-                            WHERE agent_id = ? AND slice_type = ? AND slice_key = ?
-                            """,
-                            (agent_id, s_type, s_key),
+        with self._db_lock:
+            conn = self._connect()
+            updated = 0
+            try:
+                dir_str = (trade_direction or "").strip().upper()
+                if not dir_str:
+                    t_row = conn.execute(
+                        "SELECT direction FROM demo_trades WHERE decision_id = ? LIMIT 1",
+                        (decision_id,),
+                    ).fetchone()
+                    if t_row is not None:
+                        dir_str = str(t_row["direction"] or "").strip().upper()
+                    else:
+                        d_row = conn.execute(
+                            "SELECT direction FROM decision_history WHERE decision_id = ? LIMIT 1",
+                            (decision_id,),
                         ).fetchone()
-                        if s_curr is None:
-                            s_n, s_c, s_b = 1, is_correct, brier
-                            s_rel, _ = self._compute_shrunk_weight(s_n, s_c, s_b, 0.95, 0.98)
-                            conn.execute(
+                        if d_row is not None:
+                            dir_str = str(d_row["direction"] or "").strip().upper()
+
+                trade_sign = -1 if dir_str in ("SELL", "BEARISH", "SHORT") else 1
+                realized_dir = trade_sign * (1 if realized_return_r > 0 else -1)
+
+                rows = conn.execute(
+                    """
+                    SELECT id, agent_id, instrument, timeframe, regime, session,
+                           assessment, confidence
+                    FROM agent_predictions_log
+                    WHERE decision_id = ? AND realized_direction IS NULL
+                    """,
+                    (decision_id,),
+                ).fetchall()
+
+                for r in rows:
+                    assessment = r["assessment"]
+                    conf = float(np.clip(r["confidence"], 0.05, 0.95))
+                    agent_id = r["agent_id"]
+
+                    if assessment == DirectionalAssessment.BULLISH.value:
+                        pred_dir = 1
+                    elif assessment == DirectionalAssessment.BEARISH.value:
+                        pred_dir = -1
+                    else:
+                        # Non-directional report: record realized move without penalizing as false signal
+                        conn.execute(
+                            "UPDATE agent_predictions_log SET realized_direction = ?, brier_error = NULL WHERE id = ?",
+                            (realized_dir, r["id"]),
+                        )
+                        conn.execute(
+                            "UPDATE agent_metrics SET total_predictions = total_predictions + 1, updated_at = ? WHERE agent_id = ?",
+                            (utc_now_iso(), agent_id),
+                        )
+                        continue
+
+                    is_correct = 1 if pred_dir == realized_dir else 0
+                    prob_assigned = 0.5 + 0.5 * conf
+                    brier = (prob_assigned - float(is_correct)) ** 2
+                    fp_inc = 1 if (pred_dir == 1 and realized_dir == -1) else 0
+                    fn_inc = 1 if (pred_dir == -1 and realized_dir == 1) else 0
+                    contrib_delta = (1.0 if is_correct else -1.0) * abs(realized_return_r) * conf
+
+                    conn.execute(
+                        "UPDATE agent_predictions_log SET realized_direction = ?, brier_error = ? WHERE id = ?",
+                        (realized_dir, brier, r["id"]),
+                    )
+
+                    curr = conn.execute(
+                        """
+                        SELECT directional_predictions, correct_predictions, sum_brier_error,
+                               data_quality_avg, reproducibility_score, decision_quality_contribution
+                        FROM agent_metrics WHERE agent_id = ?
+                        """,
+                        (agent_id,),
+                    ).fetchone()
+                    if curr is not None:
+                        new_dir_n = int(curr["directional_predictions"]) + 1
+                        new_corr = int(curr["correct_predictions"]) + is_correct
+                        new_brier = float(curr["sum_brier_error"]) + brier
+                        rel, weight = self._compute_shrunk_weight(
+                            directional_n=new_dir_n,
+                            correct_n=new_corr,
+                            sum_brier=new_brier,
+                            data_quality=float(curr["data_quality_avg"]),
+                            reproducibility=float(curr["reproducibility_score"]),
+                        )
+                        new_contrib = round(
+                            0.92 * float(curr["decision_quality_contribution"]) + 0.08 * contrib_delta,
+                            4,
+                        )
+                        conn.execute(
+                            """
+                            UPDATE agent_metrics
+                            SET total_predictions = total_predictions + 1,
+                                directional_predictions = ?,
+                                correct_predictions = ?,
+                                false_positives = false_positives + ?,
+                                false_negatives = false_negatives + ?,
+                                sum_confidence = sum_confidence + ?,
+                                sum_brier_error = ?,
+                                decision_quality_contribution = ?,
+                                calibrated_reliability = ?,
+                                evidence_weight = ?,
+                                updated_at = ?
+                            WHERE agent_id = ?
+                            """,
+                            (
+                                new_dir_n,
+                                new_corr,
+                                fp_inc,
+                                fn_inc,
+                                conf,
+                                new_brier,
+                                new_contrib,
+                                rel,
+                                weight,
+                                utc_now_iso(),
+                                agent_id,
+                            ),
+                        )
+                        for s_type, s_key in (
+                            ("ASSET", r["instrument"]),
+                            ("TIMEFRAME", r["timeframe"]),
+                            ("REGIME", r["regime"]),
+                            ("SESSION", r["session"]),
+                        ):
+                            s_curr = conn.execute(
                                 """
-                                INSERT INTO agent_slice_performance
-                                (agent_id, slice_type, slice_key, predictions, correct, sum_brier, slice_reliability)
-                                VALUES (?, ?, ?, ?, ?, ?, ?)
-                                """,
-                                (agent_id, s_type, s_key, s_n, s_c, s_b, s_rel),
-                            )
-                        else:
-                            s_n = int(s_curr["predictions"]) + 1
-                            s_c = int(s_curr["correct"]) + is_correct
-                            s_b = float(s_curr["sum_brier"]) + brier
-                            s_rel, _ = self._compute_shrunk_weight(s_n, s_c, s_b, 0.95, 0.98)
-                            conn.execute(
-                                """
-                                UPDATE agent_slice_performance
-                                SET predictions = ?, correct = ?, sum_brier = ?, slice_reliability = ?
+                                SELECT predictions, correct, sum_brier
+                                FROM agent_slice_performance
                                 WHERE agent_id = ? AND slice_type = ? AND slice_key = ?
                                 """,
-                                (s_n, s_c, s_b, s_rel, agent_id, s_type, s_key),
-                            )
-                    updated += 1
-            conn.commit()
-            return {"updated_agents": updated, "realized_direction": realized_dir}
-        finally:
-            self._close_if_transient(conn)
+                                (agent_id, s_type, s_key),
+                            ).fetchone()
+                            if s_curr is None:
+                                s_n, s_c, s_b = 1, is_correct, brier
+                                s_rel, _ = self._compute_shrunk_weight(s_n, s_c, s_b, 0.95, 0.98)
+                                conn.execute(
+                                    """
+                                    INSERT INTO agent_slice_performance
+                                    (agent_id, slice_type, slice_key, predictions, correct, sum_brier, slice_reliability)
+                                    VALUES (?, ?, ?, ?, ?, ?, ?)
+                                    """,
+                                    (agent_id, s_type, s_key, s_n, s_c, s_b, s_rel),
+                                )
+                            else:
+                                s_n = int(s_curr["predictions"]) + 1
+                                s_c = int(s_curr["correct"]) + is_correct
+                                s_b = float(s_curr["sum_brier"]) + brier
+                                s_rel, _ = self._compute_shrunk_weight(s_n, s_c, s_b, 0.95, 0.98)
+                                conn.execute(
+                                    """
+                                    UPDATE agent_slice_performance
+                                    SET predictions = ?, correct = ?, sum_brier = ?, slice_reliability = ?
+                                    WHERE agent_id = ? AND slice_type = ? AND slice_key = ?
+                                    """,
+                                    (s_n, s_c, s_b, s_rel, agent_id, s_type, s_key),
+                                )
+                        updated += 1
+                conn.commit()
+                return {"updated_agents": updated, "realized_direction": realized_dir}
+            finally:
+                self._close_if_transient(conn)
 
     def get_empirical_signal_correlation(self, agent_a: str, agent_b: str) -> Optional[float]:
         """Compute empirical correlation of two agents' historical signal_strength where >= 8 co-occurrences exist."""
@@ -640,140 +685,144 @@ class IntelligenceDatabase:
         passed: bool,
         notes: str,
     ) -> None:
-        conn = self._connect()
-        try:
-            conn.execute(
-                """
-                INSERT OR REPLACE INTO experiment_history (
-                    experiment_id, timestamp, experiment_type, instrument, timeframe,
-                    hypothesis, in_sample_metric, out_of_sample_metric, p_value, passed, notes
-                ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
-                """,
-                (
-                    experiment_id,
-                    utc_now_iso(),
-                    experiment_type,
-                    instrument,
-                    timeframe,
-                    hypothesis,
-                    in_sample_metric,
-                    out_of_sample_metric,
-                    p_value,
-                    1 if passed else 0,
-                    notes,
-                ),
-            )
-            conn.commit()
-        finally:
-            self._close_if_transient(conn)
+        with self._db_lock:
+            conn = self._connect()
+            try:
+                conn.execute(
+                    """
+                    INSERT OR REPLACE INTO experiment_history (
+                        experiment_id, timestamp, experiment_type, instrument, timeframe,
+                        hypothesis, in_sample_metric, out_of_sample_metric, p_value, passed, notes
+                    ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+                    """,
+                    (
+                        experiment_id,
+                        utc_now_iso(),
+                        experiment_type,
+                        instrument,
+                        timeframe,
+                        hypothesis,
+                        in_sample_metric,
+                        out_of_sample_metric,
+                        p_value,
+                        1 if passed else 0,
+                        notes,
+                    ),
+                )
+                conn.commit()
+            finally:
+                self._close_if_transient(conn)
 
     def log_strategy_snapshot(self, strat: StrategyCandidate) -> None:
-        conn = self._connect()
-        try:
-            conn.execute(
-                """
-                INSERT OR REPLACE INTO strategy_history (
-                    strategy_id, version_ts, name, family, lifecycle_status,
-                    historical_expectancy_r, oos_sharpe, walk_forward_efficiency,
-                    paper_expectancy_r, max_drawdown_pct, profit_factor, sortino,
-                    robustness_score, sample_trades
-                ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
-                """,
-                (
-                    strat.strategy_id,
-                    utc_now_iso(),
-                    strat.name,
-                    strat.family,
-                    strat.lifecycle_status.value,
-                    strat.historical_expectancy_r,
-                    strat.oos_sharpe,
-                    strat.walk_forward_efficiency,
-                    strat.paper_trading_expectancy_r,
-                    strat.max_drawdown_pct,
-                    strat.profit_factor,
-                    strat.sortino,
-                    strat.robustness_score,
-                    strat.sample_trades,
-                ),
-            )
-            conn.commit()
-        finally:
-            self._close_if_transient(conn)
+        with self._db_lock:
+            conn = self._connect()
+            try:
+                conn.execute(
+                    """
+                    INSERT OR REPLACE INTO strategy_history (
+                        strategy_id, version_ts, name, family, lifecycle_status,
+                        historical_expectancy_r, oos_sharpe, walk_forward_efficiency,
+                        paper_expectancy_r, max_drawdown_pct, profit_factor, sortino,
+                        robustness_score, sample_trades
+                    ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+                    """,
+                    (
+                        strat.strategy_id,
+                        utc_now_iso(),
+                        strat.name,
+                        strat.family,
+                        strat.lifecycle_status.value,
+                        strat.historical_expectancy_r,
+                        strat.oos_sharpe,
+                        strat.walk_forward_efficiency,
+                        strat.paper_trading_expectancy_r,
+                        strat.max_drawdown_pct,
+                        strat.profit_factor,
+                        strat.sortino,
+                        strat.robustness_score,
+                        strat.sample_trades,
+                    ),
+                )
+                conn.commit()
+            finally:
+                self._close_if_transient(conn)
 
     def log_subagent_run(
         self, decision_id: str, spec: SubagentSpec, finding: SubagentFinding
     ) -> None:
-        conn = self._connect()
-        try:
-            conn.execute(
-                """
-                INSERT OR REPLACE INTO subagent_runs (
-                    subagent_id, decision_id, task_type, title, scope, instrument,
-                    timeframe, timeout_seconds, max_compute_steps, started_at,
-                    completed_at, elapsed_ms, within_budget, completion_met,
-                    conclusion, confidence_adjustment, risk_flag, summary, metrics_json
-                ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
-                """,
-                (
-                    finding.subagent_id,
-                    decision_id,
-                    spec.task_type,
-                    spec.title,
-                    spec.scope,
-                    spec.instrument,
-                    spec.timeframe.value,
-                    spec.timeout_seconds,
-                    spec.max_compute_steps,
-                    finding.started_at,
-                    finding.completed_at,
-                    finding.elapsed_ms,
-                    1 if finding.within_budget else 0,
-                    1 if finding.completion_met else 0,
-                    finding.conclusion.value,
-                    finding.confidence_adjustment,
-                    1 if finding.risk_flag else 0,
-                    finding.summary,
-                    json.dumps(finding.metrics),
-                ),
-            )
-            conn.commit()
-        finally:
-            self._close_if_transient(conn)
+        with self._db_lock:
+            conn = self._connect()
+            try:
+                conn.execute(
+                    """
+                    INSERT OR REPLACE INTO subagent_runs (
+                        subagent_id, decision_id, task_type, title, scope, instrument,
+                        timeframe, timeout_seconds, max_compute_steps, started_at,
+                        completed_at, elapsed_ms, within_budget, completion_met,
+                        conclusion, confidence_adjustment, risk_flag, summary, metrics_json
+                    ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+                    """,
+                    (
+                        finding.subagent_id,
+                        decision_id,
+                        spec.task_type,
+                        spec.title,
+                        spec.scope,
+                        spec.instrument,
+                        spec.timeframe.value,
+                        spec.timeout_seconds,
+                        spec.max_compute_steps,
+                        finding.started_at,
+                        finding.completed_at,
+                        finding.elapsed_ms,
+                        1 if finding.within_budget else 0,
+                        1 if finding.completion_met else 0,
+                        finding.conclusion.value,
+                        finding.confidence_adjustment,
+                        1 if finding.risk_flag else 0,
+                        finding.summary,
+                        json.dumps(finding.metrics),
+                    ),
+                )
+                conn.commit()
+            finally:
+                self._close_if_transient(conn)
 
     def log_final_decision(self, decision: FinalDecision) -> None:
-        conn = self._connect()
-        try:
-            conn.execute(
-                """
-                INSERT OR REPLACE INTO decision_history (
-                    decision_id, timestamp, instrument, market_class, timeframe,
-                    regime, outcome, direction, strategy_id, expected_probability,
-                    expected_outcome_r, confidence, risk_approved, veto_exercised,
-                    activated_count, decision_json
-                ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
-                """,
-                (
-                    decision.decision_id,
-                    decision.timestamp,
-                    decision.instrument,
-                    decision.market_class.value,
-                    decision.timeframe.value,
-                    decision.market_regime.value,
-                    decision.outcome.value,
-                    decision.direction,
-                    decision.strategy_id,
-                    decision.expected_probability,
-                    decision.expected_outcome_r,
-                    decision.confidence,
-                    1 if decision.risk_approval.approved else 0,
-                    1 if decision.risk_approval.veto_exercised else 0,
-                    len(decision.activated_agent_ids),
-                    json.dumps(decision.to_dict()),
-                ),
-            )
-            conn.commit()
-        finally:
-            self._close_if_transient(conn)
+        with self._db_lock:
+            conn = self._connect()
+            try:
+                conn.execute(
+                    """
+                    INSERT OR REPLACE INTO decision_history (
+                        decision_id, timestamp, instrument, market_class, timeframe,
+                        regime, outcome, direction, strategy_id, expected_probability,
+                        expected_outcome_r, confidence, risk_approved, veto_exercised,
+                        activated_count, decision_json
+                    ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+                    """,
+                    (
+                        decision.decision_id,
+                        decision.timestamp,
+                        decision.instrument,
+                        decision.market_class.value,
+                        decision.timeframe.value,
+                        decision.market_regime.value,
+                        decision.outcome.value,
+                        decision.direction,
+                        decision.strategy_id,
+                        decision.expected_probability,
+                        decision.expected_outcome_r,
+                        decision.confidence,
+                        1 if decision.risk_approval.approved else 0,
+                        1 if decision.risk_approval.veto_exercised else 0,
+                        len(decision.activated_agent_ids),
+                        json.dumps(decision.to_dict()),
+                    ),
+                )
+                conn.commit()
+            finally:
+                self._close_if_transient(conn)
 
     def log_demo_trade_open(
         self,
@@ -788,33 +837,34 @@ class IntelligenceDatabase:
         units: float,
         risk_usd: float,
     ) -> None:
-        conn = self._connect()
-        try:
-            conn.execute(
-                """
-                INSERT OR REPLACE INTO demo_trades (
-                    deal_id, decision_id, opened_at, instrument, direction,
-                    strategy_id, entry_price, stop_loss, take_profit, units,
-                    risk_usd, status
-                ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'OPEN')
-                """,
-                (
-                    deal_id,
-                    decision_id,
-                    utc_now_iso(),
-                    instrument,
-                    direction,
-                    strategy_id,
-                    entry_price,
-                    stop_loss,
-                    take_profit,
-                    units,
-                    risk_usd,
-                ),
-            )
-            conn.commit()
-        finally:
-            self._close_if_transient(conn)
+        with self._db_lock:
+            conn = self._connect()
+            try:
+                conn.execute(
+                    """
+                    INSERT OR REPLACE INTO demo_trades (
+                        deal_id, decision_id, opened_at, instrument, direction,
+                        strategy_id, entry_price, stop_loss, take_profit, units,
+                        risk_usd, status
+                    ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'OPEN')
+                    """,
+                    (
+                        deal_id,
+                        decision_id,
+                        utc_now_iso(),
+                        instrument,
+                        direction,
+                        strategy_id,
+                        entry_price,
+                        stop_loss,
+                        take_profit,
+                        units,
+                        risk_usd,
+                    ),
+                )
+                conn.commit()
+            finally:
+                self._close_if_transient(conn)
 
     def get_open_demo_trades(self) -> List[Dict[str, Any]]:
         conn = self._connect()
@@ -826,29 +876,56 @@ class IntelligenceDatabase:
         finally:
             self._close_if_transient(conn)
 
-    def close_demo_trade(
-        self, deal_id: str, exit_price: float, realized_pnl_usd: float, realized_r: float
-    ) -> Optional[str]:
+    def get_demo_trade_by_deal_id(self, deal_id: str) -> Optional[Dict[str, Any]]:
+        """Look up immutable original trade blueprint (entry, SL, strategy_id, direction) by deal_id."""
+        if not deal_id:
+            return None
         conn = self._connect()
         try:
             row = conn.execute(
-                "SELECT decision_id FROM demo_trades WHERE deal_id = ?", (deal_id,)
+                "SELECT * FROM demo_trades WHERE deal_id = ? LIMIT 1", (deal_id,)
             ).fetchone()
             if row is None:
-                return None
-            conn.execute(
-                """
-                UPDATE demo_trades
-                SET closed_at = ?, status = 'CLOSED', exit_price = ?,
-                    realized_pnl_usd = ?, realized_r = ?
-                WHERE deal_id = ?
-                """,
-                (utc_now_iso(), exit_price, realized_pnl_usd, realized_r, deal_id),
-            )
-            conn.commit()
-            return str(row["decision_id"])
+                clean = deal_id.removeprefix("p_").removeprefix("o_")
+                row = conn.execute(
+                    "SELECT * FROM demo_trades WHERE deal_id LIKE ? ORDER BY opened_at DESC LIMIT 1",
+                    (f"%{clean}%",),
+                ).fetchone()
+            return dict(row) if row is not None else None
+        except sqlite3.Error:
+            return None
         finally:
             self._close_if_transient(conn)
+
+    def close_demo_trade(
+        self,
+        deal_id: str,
+        exit_price: float,
+        realized_pnl_usd: float,
+        realized_r: float,
+        closed_at: Optional[str] = None,
+    ) -> Optional[str]:
+        with self._db_lock:
+            conn = self._connect()
+            try:
+                row = conn.execute(
+                    "SELECT decision_id FROM demo_trades WHERE deal_id = ?", (deal_id,)
+                ).fetchone()
+                if row is None:
+                    return None
+                conn.execute(
+                    """
+                    UPDATE demo_trades
+                    SET closed_at = ?, status = 'CLOSED', exit_price = ?,
+                        realized_pnl_usd = ?, realized_r = ?
+                    WHERE deal_id = ?
+                    """,
+                    (closed_at or utc_now_iso(), exit_price, realized_pnl_usd, realized_r, deal_id),
+                )
+                conn.commit()
+                return str(row["decision_id"])
+            finally:
+                self._close_if_transient(conn)
 
     def get_agent_leaderboard(self) -> List[Dict[str, Any]]:
         conn = self._connect()
@@ -925,13 +1002,379 @@ class IntelligenceDatabase:
         finally:
             self._close_if_transient(conn)
 
-    def get_mistake_prevention_state(self, cooldown_minutes: int = 180) -> Dict[str, Any]:
+    def count_decisions(self) -> int:
+        conn = self._connect()
+        try:
+            row = conn.execute("SELECT COUNT(*) AS cnt FROM decision_history").fetchone()
+            return int(row["cnt"]) if row is not None else 0
+        except sqlite3.Error:
+            return 0
+        finally:
+            self._close_if_transient(conn)
+
+    def get_kv(self, key: str, default: Optional[str] = None) -> Optional[str]:
+        conn = self._connect()
+        try:
+            row = conn.execute("SELECT value FROM kv_state WHERE key = ?", (key,)).fetchone()
+            return str(row["value"]) if row is not None else default
+        except sqlite3.Error:
+            return default
+        finally:
+            self._close_if_transient(conn)
+
+    def set_kv(self, key: str, value: str) -> None:
+        with self._db_lock:
+            conn = self._connect()
+            try:
+                conn.execute(
+                    "INSERT OR REPLACE INTO kv_state (key, value, updated_at) VALUES (?, ?, ?)",
+                    (key, str(value), utc_now_iso()),
+                )
+                conn.commit()
+            except sqlite3.Error:
+                pass
+            finally:
+                self._close_if_transient(conn)
+
+    def get_live_risk_metrics(self, current_equity_usd: float) -> Dict[str, Any]:
+        """Compute persisted high-water mark, realized 24h/7d PnL, consecutive losses, and open strategies."""
+        now_utc = datetime.now(timezone.utc)
+        eq_val = max(float(current_equity_usd), 50.0)
+        peak_val = eq_val
+        realized_24h = 0.0
+        realized_7d = 0.0
+        consecutive_losses = 0
+        active_by_deal: Dict[str, str] = {}
+
+        with self._db_lock:
+            conn = self._connect()
+            try:
+                kv_row = conn.execute(
+                    "SELECT value FROM kv_state WHERE key = 'peak_equity_usd'"
+                ).fetchone()
+                stored_peak = float(kv_row["value"]) if kv_row is not None else eq_val
+                peak_val = max(stored_peak, eq_val)
+                if kv_row is None or peak_val > stored_peak + 1e-6:
+                    conn.execute(
+                        "INSERT OR REPLACE INTO kv_state (key, value, updated_at) VALUES (?, ?, ?)",
+                        ("peak_equity_usd", f"{peak_val:.4f}", utc_now_iso()),
+                    )
+                    conn.commit()
+
+                closed_rows = conn.execute(
+                    """
+                    SELECT realized_pnl_usd, realized_r, closed_at
+                    FROM demo_trades
+                    WHERE status = 'CLOSED' AND closed_at IS NOT NULL
+                    ORDER BY closed_at DESC
+                    """
+                ).fetchall()
+
+                streak_open = True
+                for r in closed_rows:
+                    pnl_usd = float(r["realized_pnl_usd"] or 0.0)
+                    real_r = float(r["realized_r"] or 0.0)
+                    if streak_open:
+                        if real_r > 0.05:
+                            streak_open = False
+                        elif real_r <= -0.25:
+                            consecutive_losses += 1
+                    try:
+                        dt_c = datetime.fromisoformat(str(r["closed_at"]).replace("Z", "+00:00"))
+                        if dt_c.tzinfo is None:
+                            dt_c = dt_c.replace(tzinfo=timezone.utc)
+                        age_h = (now_utc - dt_c).total_seconds() / 3600.0
+                        if 0.0 <= age_h <= 24.0:
+                            realized_24h += pnl_usd
+                        if 0.0 <= age_h <= 168.0:
+                            realized_7d += pnl_usd
+                    except ValueError:
+                        continue
+
+                open_rows = conn.execute(
+                    "SELECT deal_id, strategy_id FROM demo_trades WHERE status = 'OPEN'"
+                ).fetchall()
+                for r in open_rows:
+                    did = str(r["deal_id"] or "")
+                    sid = str(r["strategy_id"] or "")
+                    if did and sid:
+                        active_by_deal[did] = sid
+            except sqlite3.Error:
+                pass
+            finally:
+                self._close_if_transient(conn)
+
+        return {
+            "peak_equity_usd": round(peak_val, 2),
+            "realized_daily_pnl_usd": round(realized_24h, 2),
+            "realized_weekly_pnl_usd": round(realized_7d, 2),
+            "consecutive_losses": int(consecutive_losses),
+            "active_strategy_by_deal": active_by_deal,
+            "active_strategy_ids": list(active_by_deal.values()),
+        }
+
+    def prune_and_maintain(
+        self,
+        max_decisions: int = 250,
+        max_predictions: int = 8000,
+        max_subagents: int = 200,
+        max_strategies: int = 300,
+        max_experiments: int = 200,
+        force_compact: bool = False,
+    ) -> Dict[str, Any]:
+        """
+        Enforce strict SQLite retention caps while preserving 100% of `demo_trades`,
+        `agent_metrics`, `agent_slice_performance`, and `kv_state`.
+        When DB exceeds 35 MB (or `force_compact=True`), safely compacts via `/tmp` (`VACUUM INTO`)
+        so full persistent volumes (e.g., Railway 500 MB `/data`) recover space cleanly.
+        """
+        with self._db_lock:
+            before_bytes = (
+                os.path.getsize(self.db_path)
+                if self.db_path != ":memory:" and os.path.exists(self.db_path)
+                else 0
+            )
+            deleted: Dict[str, int] = {}
+            conn = self._connect()
+            existing_tables = set()
+            n_trades_src = 0
+            n_agents_src = 0
+            try:
+                t_rows = conn.execute(
+                    "SELECT name FROM sqlite_master WHERE type='table'"
+                ).fetchall()
+                existing_tables = {str(r[0]) for r in t_rows}
+
+                if "demo_trades" in existing_tables:
+                    n_trades_src = int(conn.execute("SELECT COUNT(*) FROM demo_trades").fetchone()[0])
+                if "agent_metrics" in existing_tables:
+                    n_agents_src = int(conn.execute("SELECT COUNT(*) FROM agent_metrics").fetchone()[0])
+
+                if "research_history" in existing_tables:
+                    cur = conn.execute(
+                        """
+                        DELETE FROM research_history
+                        WHERE id NOT IN (
+                            SELECT id FROM research_history ORDER BY id DESC LIMIT 100
+                        )
+                        """
+                    )
+                    deleted["research_history"] = cur.rowcount
+
+                if "decision_history" in existing_tables:
+                    if "demo_trades" in existing_tables:
+                        cur = conn.execute(
+                            """
+                            DELETE FROM decision_history
+                            WHERE decision_id NOT IN (
+                                SELECT decision_id FROM decision_history ORDER BY timestamp DESC LIMIT ?
+                            )
+                            AND decision_id NOT IN (
+                                SELECT DISTINCT decision_id FROM demo_trades WHERE status = 'OPEN'
+                            )
+                            """,
+                            (max_decisions,),
+                        )
+                    else:
+                        cur = conn.execute(
+                            """
+                            DELETE FROM decision_history
+                            WHERE decision_id NOT IN (
+                                SELECT decision_id FROM decision_history ORDER BY timestamp DESC LIMIT ?
+                            )
+                            """,
+                            (max_decisions,),
+                        )
+                    deleted["decision_history"] = cur.rowcount
+
+                if "agent_predictions_log" in existing_tables:
+                    if "demo_trades" in existing_tables:
+                        cur = conn.execute(
+                            """
+                            DELETE FROM agent_predictions_log
+                            WHERE id NOT IN (
+                                SELECT id FROM agent_predictions_log ORDER BY id DESC LIMIT ?
+                            )
+                            AND decision_id NOT IN (
+                                SELECT DISTINCT decision_id FROM demo_trades WHERE status = 'OPEN'
+                            )
+                            """,
+                            (max_predictions,),
+                        )
+                    else:
+                        cur = conn.execute(
+                            """
+                            DELETE FROM agent_predictions_log
+                            WHERE id NOT IN (
+                                SELECT id FROM agent_predictions_log ORDER BY id DESC LIMIT ?
+                            )
+                            """,
+                            (max_predictions,),
+                        )
+                    deleted["agent_predictions_log"] = cur.rowcount
+
+                if "subagent_runs" in existing_tables:
+                    cur = conn.execute(
+                        """
+                        DELETE FROM subagent_runs
+                        WHERE subagent_id NOT IN (
+                            SELECT subagent_id FROM subagent_runs ORDER BY started_at DESC LIMIT ?
+                        )
+                        """,
+                        (max_subagents,),
+                    )
+                    deleted["subagent_runs"] = cur.rowcount
+
+                if "strategy_history" in existing_tables:
+                    cur = conn.execute(
+                        """
+                        DELETE FROM strategy_history
+                        WHERE rowid NOT IN (
+                            SELECT rowid FROM strategy_history ORDER BY version_ts DESC LIMIT ?
+                        )
+                        """,
+                        (max_strategies,),
+                    )
+                    deleted["strategy_history"] = cur.rowcount
+
+                if "experiment_history" in existing_tables:
+                    cur = conn.execute(
+                        """
+                        DELETE FROM experiment_history
+                        WHERE experiment_id NOT IN (
+                            SELECT experiment_id FROM experiment_history ORDER BY timestamp DESC LIMIT ?
+                        )
+                        """,
+                        (max_experiments,),
+                    )
+                    deleted["experiment_history"] = cur.rowcount
+
+                conn.commit()
+                try:
+                    conn.execute("PRAGMA incremental_vacuum(2000);")
+                    conn.execute("PRAGMA wal_checkpoint(TRUNCATE);")
+                except sqlite3.Error:
+                    pass
+
+                total_removed = sum(max(0, v) for v in deleted.values())
+                current_bytes = (
+                    os.path.getsize(self.db_path)
+                    if self.db_path != ":memory:" and os.path.exists(self.db_path)
+                    else 0
+                )
+                need_compact = (
+                    self.db_path != ":memory:"
+                    and (force_compact or current_bytes > 35 * 1024 * 1024)
+                )
+            finally:
+                self._close_if_transient(conn)
+
+            after_bytes = (
+                os.path.getsize(self.db_path)
+                if self.db_path != ":memory:" and os.path.exists(self.db_path)
+                else 0
+            )
+            compacted = False
+            if need_compact and self.db_path != ":memory:":
+                db_file = Path(self.db_path)
+                tmp_path = Path(tempfile.gettempdir()) / f"quant_compact_{os.getpid()}.db"
+                if tmp_path.exists():
+                    try:
+                        tmp_path.unlink()
+                    except OSError:
+                        pass
+                c_src: Optional[sqlite3.Connection] = None
+                try:
+                    c_src = sqlite3.connect(self.db_path, timeout=15.0, check_same_thread=False)
+                    c_src.execute("PRAGMA temp_store=MEMORY;")
+                    c_src.execute("VACUUM INTO ?", (str(tmp_path),))
+                    c_src.close()
+                    c_src = None
+
+                    c_chk = sqlite3.connect(str(tmp_path), timeout=15.0, check_same_thread=False)
+                    try:
+                        ok_row = c_chk.execute("PRAGMA integrity_check;").fetchone()
+                        if not ok_row or str(ok_row[0]).lower() != "ok":
+                            raise RuntimeError(f"integrity_check failed: {ok_row}")
+                        if "demo_trades" in existing_tables:
+                            nt = int(c_chk.execute("SELECT COUNT(*) FROM demo_trades").fetchone()[0])
+                            if nt != n_trades_src:
+                                raise RuntimeError(f"demo_trades count mismatch {nt} != {n_trades_src}")
+                        if "agent_metrics" in existing_tables:
+                            na = int(c_chk.execute("SELECT COUNT(*) FROM agent_metrics").fetchone()[0])
+                            if na != n_agents_src:
+                                raise RuntimeError(f"agent_metrics count mismatch {na} != {n_agents_src}")
+                        c_chk.execute("PRAGMA auto_vacuum=INCREMENTAL;")
+                        c_chk.execute("VACUUM;")
+                        c_chk.execute("PRAGMA journal_mode=WAL;")
+                        c_chk.close()
+                    except Exception:
+                        c_chk.close()
+                        raise
+
+                    tmp_size = os.path.getsize(tmp_path)
+                    free_space = shutil.disk_usage(db_file.parent).free
+                    if free_space > tmp_size * 2:
+                        stage_path = db_file.with_suffix(".compact")
+                        shutil.copy2(tmp_path, stage_path)
+                        for ext in ("-wal", "-shm"):
+                            side = Path(self.db_path + ext)
+                            if side.exists():
+                                try:
+                                    side.unlink()
+                                except OSError:
+                                    pass
+                        os.replace(stage_path, db_file)
+                    else:
+                        # Critically low disk (<2x compacted DB): clear old bloated file/WAL after tmp integrity verified
+                        for ext in ("-wal", "-shm", "-journal"):
+                            side = Path(self.db_path + ext)
+                            if side.exists():
+                                try:
+                                    side.unlink()
+                                except OSError:
+                                    pass
+                        if db_file.exists():
+                            db_file.unlink()
+                        shutil.copy2(tmp_path, db_file)
+                    compacted = True
+                    after_bytes = os.path.getsize(self.db_path)
+                    print(
+                        f"[DBMaintenance] Compacted {db_file.name}: "
+                        f"{before_bytes / (1024 * 1024):.2f} MB -> {after_bytes / (1024 * 1024):.2f} MB "
+                        f"(demo_trades={n_trades_src}, agents={n_agents_src})"
+                    )
+                except Exception as exc:
+                    print(f"[DBMaintenance] Compaction warning: {type(exc).__name__}: {exc}")
+                finally:
+                    if c_src is not None:
+                        try:
+                            c_src.close()
+                        except Exception:
+                            pass
+                    if tmp_path.exists():
+                        try:
+                            tmp_path.unlink()
+                        except OSError:
+                            pass
+
+            return {
+                "before_bytes": before_bytes,
+                "after_bytes": after_bytes,
+                "deleted_rows": deleted,
+                "compacted": compacted,
+            }
+
+    def get_mistake_prevention_state(
+        self,
+        cooldown_minutes: int = 180,
+        post_close_cooldown_minutes: int = 60,
+    ) -> Dict[str, Any]:
         """
         Inspect closed live/demo trade outcomes so the orchestrator learns from mistakes
-        immediately and avoids repeating whipsaw stop-outs, failing strategies, or cascading losses.
+        immediately and avoids repeating whipsaw stop-outs, premature same-bar re-entries,
+        failing strategies, or cascading losses.
         """
-        from datetime import datetime, timezone
-
         conn = self._connect()
         try:
             rows = conn.execute(
@@ -944,6 +1387,7 @@ class IntelligenceDatabase:
             ).fetchall()
             now_utc = datetime.now(timezone.utc)
             cooldowns: Dict[str, Dict[str, Any]] = {}
+            post_exit_cooldowns: Dict[str, Dict[str, Any]] = {}
             strat_buckets: Dict[str, List[float]] = {}
             rolling_6h_pnl_usd = 0.0
 
@@ -966,6 +1410,13 @@ class IntelligenceDatabase:
 
                 if 0.0 <= mins_ago <= 360.0:
                     rolling_6h_pnl_usd += pnl_usd
+                if 0.0 <= mins_ago <= float(post_close_cooldown_minutes) and inst not in post_exit_cooldowns:
+                    post_exit_cooldowns[inst] = {
+                        "strategy_id": strat,
+                        "direction": str(r["direction"] or ""),
+                        "realized_r": round(real_r, 3),
+                        "minutes_ago": round(mins_ago, 1),
+                    }
                 if 0.0 <= mins_ago <= float(cooldown_minutes) and real_r <= -0.40 and inst not in cooldowns:
                     cooldowns[inst] = {
                         "strategy_id": strat,
@@ -985,11 +1436,18 @@ class IntelligenceDatabase:
             }
             return {
                 "cooldowns": cooldowns,
+                "post_exit_cooldowns": post_exit_cooldowns,
                 "strategy_stats": strategy_stats,
                 "rolling_6h_pnl_usd": round(rolling_6h_pnl_usd, 2),
                 "total_closed_trades": len(rows),
             }
         except sqlite3.Error:
-            return {"cooldowns": {}, "strategy_stats": {}, "rolling_6h_pnl_usd": 0.0, "total_closed_trades": 0}
+            return {
+                "cooldowns": {},
+                "post_exit_cooldowns": {},
+                "strategy_stats": {},
+                "rolling_6h_pnl_usd": 0.0,
+                "total_closed_trades": 0,
+            }
         finally:
             self._close_if_transient(conn)

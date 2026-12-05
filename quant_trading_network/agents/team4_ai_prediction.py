@@ -302,19 +302,28 @@ class ProbabilityForecastingAgent(SpecialistAgent):
                 hist_ref=HistoricalValidationRef(150, 0.59, 0.205, 1.15, "Calibration OOS", "Platt Scaling"),
             )
 
-        scaler = StandardScaler()
-        X_tr_s = scaler.fit_transform(X_train)
-        X_lv_s = scaler.transform(X_live)
-
+        split = int(len(X_train) * 0.72)
+        brier = 0.24
         with warnings.catch_warnings():
             warnings.simplefilter("ignore")
+            if split >= 50 and (len(X_train) - split) >= 15 and len(np.unique(y_train[:split])) >= 2 and len(np.unique(y_train[split:])) >= 2:
+                oos_scaler = StandardScaler()
+                X_oos_tr = oos_scaler.fit_transform(X_train[:split])
+                X_oos_val = oos_scaler.transform(X_train[split:])
+                oos_cal = CalibratedClassifierCV(
+                    estimator=LogisticRegression(C=0.25, max_iter=200), method="sigmoid", cv=3
+                )
+                oos_cal.fit(X_oos_tr, y_train[:split])
+                p_val = oos_cal.predict_proba(X_oos_val)[:, 1]
+                brier = float(brier_score_loss(y_train[split:], p_val))
+
+            scaler = StandardScaler()
+            X_tr_s = scaler.fit_transform(X_train)
+            X_lv_s = scaler.transform(X_live)
             base_lr = LogisticRegression(C=0.25, max_iter=200)
             cal_clf = CalibratedClassifierCV(estimator=base_lr, method="sigmoid", cv=3)
             cal_clf.fit(X_tr_s, y_train)
-            p_train_cal = cal_clf.predict_proba(X_tr_s)[:, 1]
             p_cal_live = float(cal_clf.predict_proba(X_lv_s)[0, 1])
-
-        brier = float(brier_score_loss(y_train, p_train_cal))
         brier_skill = max(0.0, 1.0 - brier / 0.25)
         shared_state["calibrated_prob_up"] = p_cal_live
 

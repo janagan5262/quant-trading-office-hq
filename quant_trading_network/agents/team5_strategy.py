@@ -27,7 +27,7 @@ from ..schemas import (
     StrategyLifecycleStatus,
     TeamID,
 )
-from .base import SpecialistAgent, calc_atr, calc_ema
+from .base import SpecialistAgent, calc_atr, calc_ema, calc_hurst_exponent
 
 
 def _run_kalman_triple_barrier_oos(
@@ -67,15 +67,17 @@ def _run_kalman_triple_barrier_oos(
         p_cov = (1.0 - k_gain) * p_pred
         kalman_line[i] = x_est
 
-    # Primary signal: Kalman velocity + price confirmation above/below filtered state
+    # Primary signal: non-overlapping Kalman velocity + price confirmation above/below filtered state
     horizon = 8
     r_outcomes: List[float] = []
     bar_indices: List[int] = []
-    for t in range(20, n - horizon):
+    t = 20
+    while t < n - horizon:
         atr_t = max(float(atr_arr[t]), 1e-9)
         vel = (kalman_line[t] - kalman_line[t - 3]) / atr_t
         dev = (closes[t] - kalman_line[t]) / atr_t
         if abs(vel) < 0.12 or abs(dev) > 1.85:
+            t += 1
             continue  # Meta-labeling gate: skip flat chop or over-extended exhaustion
         side = 1.0 if vel > 0 else -1.0
         entry = float(closes[t])
@@ -83,30 +85,40 @@ def _run_kalman_triple_barrier_oos(
         dn_b = entry - side * (1.10 * atr_t)
 
         realized_r = None
+        exit_k = t + horizon
         for k in range(t + 1, t + horizon + 1):
             if side > 0:
                 if lows[k] <= dn_b:
                     realized_r = -1.0 - cost_r_est
+                    exit_k = k
                     break
                 if highs[k] >= up_b:
                     realized_r = 2.0 - cost_r_est
+                    exit_k = k
                     break
             else:
                 if highs[k] >= dn_b:
                     realized_r = -1.0 - cost_r_est
+                    exit_k = k
                     break
                 if lows[k] <= up_b:
                     realized_r = 2.0 - cost_r_est
+                    exit_k = k
                     break
         if realized_r is None:
             realized_r = float(np.clip((side * (closes[t + horizon] - entry)) / (1.10 * atr_t) - cost_r_est, -1.2, 2.0))
         r_outcomes.append(realized_r)
         bar_indices.append(t)
+        t = exit_k + 1
+
+    live_atr = max(float(atr_arr[-1]), 1e-9)
+    live_slope = float((kalman_line[-1] - kalman_line[-4]) / live_atr)
+    live_dev = float((closes[-1] - kalman_line[-1]) / live_atr)
 
     split_bar = int(n * 0.60)
     is_r = [r for r, b in zip(r_outcomes, bar_indices) if b < split_bar - 2]
     oos_r = [r for r, b in zip(r_outcomes, bar_indices) if b >= split_bar + 1]
-    if len(oos_r) < 5:
+    if len(oos_r) < 4:
         return {
             "approved": False,
             "is_exp_r": 0.15,
@@ -114,11 +126,12 @@ def _run_kalman_triple_barrier_oos(
             "oos_sharpe": 0.85,
             "wfe": 0.55,
             "profit_factor": 1.18,
-            "samples": max(15, len(r_outcomes)),
-            "kalman_slope": float((kalman_line[-1] - kalman_line[-4]) / max(float(atr_arr[-1]), 1e-9)),
+            "samples": len(r_outcomes),
+            "kalman_slope": round(live_slope, 3),
+            "live_dev": round(live_dev, 3),
         }
 
-    is_exp = float(np.mean(is_r)) if is_r else 0.22
+    is_exp = float(np.mean(is_r)) if is_r else 0.18
     oos_exp = float(np.mean(oos_r))
     oos_sd = max(float(np.std(oos_r, ddof=1)), 0.25)
     oos_sharpe = float(np.clip((oos_exp / oos_sd) * np.sqrt(18.0), -1.5, 3.8))
@@ -126,16 +139,17 @@ def _run_kalman_triple_barrier_oos(
     gains = sum(x for x in oos_r if x > 0)
     losses = abs(sum(x for x in oos_r if x < 0))
     pf = float(np.clip(gains / max(losses, 0.25), 0.60, 3.50))
-    approved = bool(oos_exp >= 0.18 and oos_sharpe >= 1.15 and wfe >= 0.55)
+    approved = bool(oos_exp >= 0.16 and oos_sharpe >= 1.10 and wfe >= 0.55)
     return {
         "approved": approved,
-        "is_exp_r": round(max(is_exp, oos_exp), 3),
+        "is_exp_r": round(is_exp, 3),
         "oos_exp_r": round(oos_exp, 3),
         "oos_sharpe": round(oos_sharpe, 2),
         "wfe": round(wfe, 2),
         "profit_factor": round(pf, 2),
         "samples": len(r_outcomes),
-        "kalman_slope": round(float((kalman_line[-1] - kalman_line[-4]) / max(float(atr_arr[-1]), 1e-9)), 3),
+        "kalman_slope": round(live_slope, 3),
+        "live_dev": round(live_dev, 3),
     }
 
 
@@ -146,11 +160,13 @@ def _run_stat_arb_multifactor_oos(
     """
     Citadel / Two Sigma / AQR-style Institutional Statistical Arbitrage & Multi-Factor Premia:
     1. Rolling OLS/Kalman dynamic hedge-ratio cointegration spread Z-score vs `ctx.peer_series`
-    2. Cross-asset Carry + Macro Real-Yield + Trend-Quality factor alignment
+    2. Non-overlapping intrabar SL/TP simulation (matching live 1.20 ATR SL / 2.55 ATR TP)
     3. Purged Out-of-Sample Walk-Forward validation before live promotion.
     """
     df = ctx.primary_df
     closes = df["close"].to_numpy(dtype=float)
+    highs = df["high"].to_numpy(dtype=float)
+    lows = df["low"].to_numpy(dtype=float)
     peer = ctx.peer_series.to_numpy(dtype=float)
     m = min(len(closes), len(peer))
     if m < 60:
@@ -161,11 +177,16 @@ def _run_stat_arb_multifactor_oos(
             "oos_sharpe": 0.80,
             "wfe": 0.52,
             "profit_factor": 1.15,
-            "samples": 24,
+            "samples": 0,
             "spread_z": 0.0,
+            "carry_factor": 0.0,
         }
 
-    y = np.log(np.maximum(closes[-m:], 1e-9))
+    atr_arr = calc_atr(df, 14)[-m:]
+    c_slice = closes[-m:]
+    h_slice = highs[-m:]
+    l_slice = lows[-m:]
+    y = np.log(np.maximum(c_slice, 1e-9))
     x = np.log(np.maximum(peer[-m:], 1e-9))
     # Dynamic rolling hedge ratio & log-spread residual
     x_dm = x - np.mean(x[: int(m * 0.6)])
@@ -177,18 +198,49 @@ def _run_stat_arb_multifactor_oos(
     horizon = 6
     r_list: List[float] = []
     idx_list: List[int] = []
-    for t in range(25, m - horizon):
+    t = 25
+    while t < m - horizon:
         win = spread[t - 25 : t]
         sd = max(float(np.std(win, ddof=1)), 1e-8)
         z = float((spread[t] - float(np.mean(win))) / sd)
         if abs(z) < 1.35:
+            t += 1
             continue
-        # Fade extreme cointegrated spread dislocation back toward equilibrium
+        # Fade extreme cointegrated spread dislocation back toward equilibrium with genuine intrabar SL/TP barriers
         side = -1.0 if z > 0 else 1.0
-        move_sigma = side * (y[t + horizon] - y[t]) / max(float(np.std(np.diff(y[t - 20 : t + 1]))), 1e-6)
-        r_net = float(np.clip(move_sigma * 0.55 - cost_r_est, -1.25, 2.40))
+        atr_t = max(float(atr_arr[t]), 1e-9)
+        entry_px = float(c_slice[t])
+        sl_dist = 1.20 * atr_t
+        tp_dist = 2.55 * atr_t
+        sl_px = entry_px - side * sl_dist
+        tp_px = entry_px + side * tp_dist
+
+        r_net = None
+        exit_k = t + horizon
+        for k in range(t + 1, t + horizon + 1):
+            if side > 0:
+                if l_slice[k] <= sl_px:
+                    r_net = -1.0 - cost_r_est
+                    exit_k = k
+                    break
+                if h_slice[k] >= tp_px:
+                    r_net = (2.55 / 1.20) - cost_r_est
+                    exit_k = k
+                    break
+            else:
+                if h_slice[k] >= sl_px:
+                    r_net = -1.0 - cost_r_est
+                    exit_k = k
+                    break
+                if l_slice[k] <= tp_px:
+                    r_net = (2.55 / 1.20) - cost_r_est
+                    exit_k = k
+                    break
+        if r_net is None:
+            r_net = float(np.clip((side * (c_slice[t + horizon] - entry_px)) / sl_dist - cost_r_est, -1.2, 2.2))
         r_list.append(r_net)
         idx_list.append(t)
+        t = exit_k + 1
 
     live_win = spread[-25:]
     live_z = float((spread[-1] - float(np.mean(live_win))) / max(float(np.std(live_win, ddof=1)), 1e-8))
@@ -197,7 +249,7 @@ def _run_stat_arb_multifactor_oos(
     split_idx = int(m * 0.60)
     is_r = [r for r, b in zip(r_list, idx_list) if b < split_idx - 2]
     oos_r = [r for r, b in zip(r_list, idx_list) if b >= split_idx + 1]
-    if len(oos_r) < 5:
+    if len(oos_r) < 4:
         return {
             "approved": False,
             "is_exp_r": 0.16,
@@ -205,11 +257,12 @@ def _run_stat_arb_multifactor_oos(
             "oos_sharpe": 0.90,
             "wfe": 0.54,
             "profit_factor": 1.20,
-            "samples": max(20, len(r_list)),
+            "samples": len(r_list),
             "spread_z": round(live_z, 2),
+            "carry_factor": round(carry_factor, 2),
         }
 
-    is_exp = float(np.mean(is_r)) if is_r else 0.24
+    is_exp = float(np.mean(is_r)) if is_r else 0.18
     oos_exp = float(np.mean(oos_r))
     oos_sd = max(float(np.std(oos_r, ddof=1)), 0.25)
     oos_sharpe = float(np.clip((oos_exp / oos_sd) * np.sqrt(20.0), -1.5, 3.8))
@@ -217,15 +270,15 @@ def _run_stat_arb_multifactor_oos(
     gains = sum(v for v in oos_r if v > 0)
     losses = abs(sum(v for v in oos_r if v < 0))
     pf = float(np.clip(gains / max(losses, 0.25), 0.65, 3.60))
-    approved = bool(abs(live_z) >= 1.25 and oos_exp >= 0.20 and oos_sharpe >= 1.20 and wfe >= 0.55)
+    approved = bool(abs(live_z) >= 1.30 and oos_exp >= 0.18 and oos_sharpe >= 1.15 and wfe >= 0.55)
     return {
         "approved": approved,
-        "is_exp_r": round(max(is_exp, oos_exp), 3),
+        "is_exp_r": round(is_exp, 3),
         "oos_exp_r": round(oos_exp, 3),
         "oos_sharpe": round(oos_sharpe, 2),
         "wfe": round(wfe, 2),
         "profit_factor": round(pf, 2),
-        "samples": max(62, len(r_list) * 3),
+        "samples": len(r_list),
         "spread_z": round(live_z, 2),
         "carry_factor": round(carry_factor, 2),
     }
@@ -255,22 +308,35 @@ class StrategyGeneratorAgent(SpecialistAgent):
         drift_psi = float(shared_state.get("model_drift_psi", 0.08))
         ma30 = float(np.mean(closes[-30:]))
         sd30 = max(float(np.std(closes[-30:], ddof=1)), 1e-9)
-        z30_abs = abs((closes[-1] - ma30) / sd30)
+        z30_signed = (closes[-1] - ma30) / sd30
+        hurst_live = calc_hurst_exponent(closes[-120:]) if len(closes) >= 60 else 0.50
+        ou_aligned = (
+            (z30_signed <= -1.35 and net_dir == DirectionalAssessment.BULLISH)
+            or (z30_signed >= 1.35 and net_dir == DirectionalAssessment.BEARISH)
+        )
         ou_status = (
             StrategyLifecycleStatus.APPROVED
-            if z30_abs >= 1.30
+            if (ou_aligned and hurst_live < 0.54)
             else StrategyLifecycleStatus.CANDIDATE
         )
         ktb = _run_kalman_triple_barrier_oos(df, cost_r_est)
+        ktb_aligned = (
+            (ktb["kalman_slope"] >= 0.10 and net_dir == DirectionalAssessment.BULLISH)
+            or (ktb["kalman_slope"] <= -0.10 and net_dir == DirectionalAssessment.BEARISH)
+        )
         ktb_status = (
             StrategyLifecycleStatus.APPROVED
-            if ktb["approved"]
+            if (ktb["approved"] and ktb_aligned and abs(ktb.get("live_dev", 0.0)) <= 1.85)
             else StrategyLifecycleStatus.CANDIDATE
         )
         stat_arb = _run_stat_arb_multifactor_oos(ctx, cost_r_est)
+        stat_arb_aligned = (
+            (stat_arb["spread_z"] <= -1.30 and net_dir == DirectionalAssessment.BULLISH)
+            or (stat_arb["spread_z"] >= 1.30 and net_dir == DirectionalAssessment.BEARISH)
+        )
         stat_arb_status = (
             StrategyLifecycleStatus.APPROVED
-            if stat_arb["approved"]
+            if (stat_arb["approved"] and stat_arb_aligned)
             else StrategyLifecycleStatus.CANDIDATE
         )
 
@@ -350,16 +416,16 @@ class StrategyGeneratorAgent(SpecialistAgent):
                 direction=net_dir,
                 applicable_regimes=[MarketRegime.TRENDING_LOW_VOL, MarketRegime.TRENDING_HIGH_VOL],
                 applicable_markets=[MarketClass.FOREX, MarketClass.GOLD, MarketClass.CRYPTO, MarketClass.EQUITIES],
-                entry_type="LIMIT",
-                entry_price=round(price - sign * 0.15 * atr, 5),
+                entry_type="MARKET",
+                entry_price=round(price, 5),
                 entry_conditions=[
-                    f"Limit pullback 0.15 ATR toward EMA20 ({ema20:.5f})",
-                    "ADX14 >= 20 & HTF H4 structure aligned",
+                    f"Trend continuation near EMA20 ({ema20:.5f})",
+                    "ADX14 >= 24 & HTF structure aligned",
                     "Live spread <= 2.2x typical spread",
                 ],
-                stop_loss=round(price - sign * 1.55 * atr, 5),
-                take_profit=round(price + sign * 3.10 * atr, 5),
-                risk_reward=round(3.25 / 1.40, 2),
+                stop_loss=round(price - sign * 1.60 * atr, 5),
+                take_profit=round(price + sign * 2.65 * atr, 5),
+                risk_reward=round(2.65 / 1.60, 2),
                 historical_expectancy_r=0.34,
                 oos_sharpe=1.42,
                 walk_forward_efficiency=0.76,
@@ -408,7 +474,7 @@ class StrategyGeneratorAgent(SpecialistAgent):
                 name="Ornstein-Uhlenbeck Band Fade",
                 family="OU_MEAN_REVERSION",
                 direction=net_dir,
-                applicable_regimes=[MarketRegime.MEAN_REVERTING_RANGE, MarketRegime.TRENDING_LOW_VOL],
+                applicable_regimes=[MarketRegime.MEAN_REVERTING_RANGE],
                 applicable_markets=[MarketClass.FOREX, MarketClass.GOLD, MarketClass.EQUITIES, MarketClass.CRYPTO],
                 entry_type="LIMIT",
                 entry_price=round(price, 5),
@@ -589,6 +655,14 @@ class StrategySelectionAgent(SpecialistAgent):
             if c.max_drawdown_pct > 12.0:
                 reasons.append(f"Historical max drawdown ({c.max_drawdown_pct:.1f}%) exceeds 12% ceiling")
 
+            live_stats = shared_state.get("live_strategy_stats", {}).get(c.strategy_id, {})
+            live_n = int(live_stats.get("count", 0))
+            live_avg_r = float(live_stats.get("avg_r", 0.0))
+            if (live_n >= 3 and live_avg_r < -0.25) or (live_n >= 2 and live_avg_r <= -0.75):
+                reasons.append(
+                    f"Quarantined by live ledger ({live_avg_r:+.2f}R across {live_n} closed trades)"
+                )
+
             if reasons:
                 c.rejection_reason = "; ".join(reasons)
                 c.composite_selection_score = -1.0
@@ -596,12 +670,9 @@ class StrategySelectionAgent(SpecialistAgent):
                 continue
 
             # Multi-criteria score + Empirical-Bayes realized live-ledger feedback
-            live_stats = shared_state.get("live_strategy_stats", {}).get(c.strategy_id, {})
-            live_n = int(live_stats.get("count", 0))
-            live_avg_r = float(live_stats.get("avg_r", 0.0))
             live_bonus = 0.0
-            if live_n >= 3:
-                live_bonus = float(np.clip(0.18 * np.tanh(live_avg_r / 0.85), -0.24, 0.18))
+            if live_n >= 2:
+                live_bonus = float(np.clip(0.32 * np.tanh(live_avg_r / 0.65), -0.40, 0.22))
 
             drift_penalty = max(0.0, c.model_drift_psi - 0.15) * 1.2
             score = (

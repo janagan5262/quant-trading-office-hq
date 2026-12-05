@@ -18,7 +18,7 @@ from typing import Any, Dict, List
 import numpy as np
 from scipy import stats
 
-from ..market_data import MarketContext
+from ..market_data import INSTRUMENT_CATALOG, MarketContext
 from ..schemas import (
     ActivationTier,
     DirectionalAssessment,
@@ -132,7 +132,11 @@ class ForexSpecialistAgent(SpecialistAgent):
 
     def analyze(self, ctx: MarketContext, shared_state: Dict[str, Any]) -> EvidenceReport:
         carry_z = ctx.macro.rate_differential_bps / 75.0
-        usd_sign = -1.0 if ctx.instrument.endswith("USD") else 1.0
+        usd_sign = float(
+            INSTRUMENT_CATALOG.get(ctx.instrument, {}).get(
+                "usd_exposure_sign", -1.0 if ctx.instrument.endswith("USD") else 1.0
+            )
+        )
         dxy_impulse = usd_sign * (ctx.macro.dxy_return_20b / 0.006)
         session_bonus = 1.15 if ctx.session in ("LONDON", "LONDON_NY_OVERLAP", "NEW_YORK") else 0.72
         composite = float(np.clip((0.55 * dxy_impulse + 0.45 * carry_z) * session_bonus, -1.0, 1.0))
@@ -345,7 +349,11 @@ class MacroEconomicsAgent(SpecialistAgent):
         elif ctx.market_class == MarketClass.CRYPTO:
             macro_edge = float(np.clip(m.spx_return_20b / 0.015 - m.us10y_real_yield_change_bps / 20.0, -1.0, 1.0))
         else:
-            usd_sign = -1.0 if ctx.instrument.endswith("USD") else 1.0
+            usd_sign = float(
+                INSTRUMENT_CATALOG.get(ctx.instrument, {}).get(
+                    "usd_exposure_sign", -1.0 if ctx.instrument.endswith("USD") else 1.0
+                )
+            )
             macro_edge = float(np.clip(usd_sign * (m.dxy_return_20b / 0.008) + m.rate_differential_bps / 100.0, -1.0, 1.0))
 
         contradictions: List[str] = []
