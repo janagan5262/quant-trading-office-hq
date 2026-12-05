@@ -57,18 +57,18 @@ class IntelligenceDatabase:
             try:
                 if not parent.exists():
                     parent.mkdir(parents=True, exist_ok=True)
+                # Self-heal bloated / near-full volumes (e.g., Railway /data volume at 500MB limit) BEFORE any writes/WAL
+                try:
+                    file_bytes = os.path.getsize(self.db_path) if os.path.exists(self.db_path) else 0
+                    free_bytes = shutil.disk_usage(parent).free
+                    if file_bytes > 35 * 1024 * 1024 or (file_bytes > 0 and free_bytes < 60 * 1024 * 1024):
+                        self.prune_and_maintain(force_compact=True)
+                except OSError as exc:
+                    print(f"[DBInit] Pre-init disk check warning: {exc}")
                 test_conn = sqlite3.connect(self.db_path, timeout=15.0, check_same_thread=False)
                 test_conn.execute("PRAGMA temp_store=MEMORY;")
                 test_conn.execute("SELECT 1;").fetchone()
                 test_conn.close()
-                # Self-heal bloated / near-full volumes (e.g., Railway /data volume at 500MB limit) BEFORE schema/writes
-                try:
-                    file_bytes = os.path.getsize(self.db_path) if os.path.exists(self.db_path) else 0
-                    free_bytes = shutil.disk_usage(parent).free
-                    if file_bytes > 35 * 1024 * 1024 or (file_bytes > 5 * 1024 * 1024 and free_bytes < 60 * 1024 * 1024):
-                        self.prune_and_maintain(force_compact=True)
-                except OSError:
-                    pass
                 wal_conn = sqlite3.connect(self.db_path, timeout=15.0, check_same_thread=False)
                 wal_conn.execute("PRAGMA journal_mode=WAL;")
                 wal_conn.execute("PRAGMA synchronous=NORMAL;")
@@ -78,10 +78,18 @@ class IntelligenceDatabase:
                 wal_conn.close()
             except (OSError, sqlite3.OperationalError) as exc:
                 if "full" in str(exc).lower():
+                    print(f"[DBInit] Disk-full recovery triggered: {exc}")
                     try:
                         self.prune_and_maintain(force_compact=True)
-                    except Exception:
-                        pass
+                        wal_conn = sqlite3.connect(self.db_path, timeout=15.0, check_same_thread=False)
+                        wal_conn.execute("PRAGMA journal_mode=WAL;")
+                        wal_conn.execute("PRAGMA synchronous=NORMAL;")
+                        wal_conn.execute("PRAGMA auto_vacuum=INCREMENTAL;")
+                        wal_conn.execute("PRAGMA temp_store=MEMORY;")
+                        wal_conn.execute("PRAGMA busy_timeout=15000;")
+                        wal_conn.close()
+                    except Exception as rec_exc:
+                        print(f"[DBInit] Recovery failed: {type(rec_exc).__name__}: {rec_exc}")
                 else:
                     # Graceful fallback only on unwritable / OneDrive-restricted mounts
                     self.db_path = ":memory:"
@@ -1113,6 +1121,268 @@ class IntelligenceDatabase:
             "active_strategy_ids": list(active_by_deal.values()),
         }
 
+    @staticmethod
+    def _prune_tables_on_conn(
+        conn: sqlite3.Connection,
+        max_decisions: int,
+        max_predictions: int,
+        max_subagents: int,
+        max_strategies: int,
+        max_experiments: int,
+    ) -> Tuple[Dict[str, int], set, int, int]:
+        """Apply strict retention caps on an open SQLite connection and return counts."""
+        deleted: Dict[str, int] = {}
+        t_rows = conn.execute("SELECT name FROM sqlite_master WHERE type='table'").fetchall()
+        existing_tables = {str(r[0]) for r in t_rows}
+
+        n_trades_src = int(conn.execute("SELECT COUNT(*) FROM demo_trades").fetchone()[0]) if "demo_trades" in existing_tables else 0
+        n_agents_src = int(conn.execute("SELECT COUNT(*) FROM agent_metrics").fetchone()[0]) if "agent_metrics" in existing_tables else 0
+
+        if "research_history" in existing_tables:
+            cur = conn.execute(
+                """
+                DELETE FROM research_history
+                WHERE id NOT IN (
+                    SELECT id FROM research_history ORDER BY id DESC LIMIT 40
+                )
+                """
+            )
+            deleted["research_history"] = cur.rowcount
+
+        if "decision_history" in existing_tables:
+            if "demo_trades" in existing_tables:
+                cur = conn.execute(
+                    """
+                    DELETE FROM decision_history
+                    WHERE decision_id NOT IN (
+                        SELECT decision_id FROM decision_history ORDER BY timestamp DESC LIMIT ?
+                    )
+                    AND decision_id NOT IN (
+                        SELECT DISTINCT decision_id FROM demo_trades WHERE status = 'OPEN'
+                    )
+                    """,
+                    (max_decisions,),
+                )
+            else:
+                cur = conn.execute(
+                    """
+                    DELETE FROM decision_history
+                    WHERE decision_id NOT IN (
+                        SELECT decision_id FROM decision_history ORDER BY timestamp DESC LIMIT ?
+                    )
+                    """,
+                    (max_decisions,),
+                )
+            deleted["decision_history"] = cur.rowcount
+
+        if "agent_predictions_log" in existing_tables:
+            if "demo_trades" in existing_tables:
+                cur = conn.execute(
+                    """
+                    DELETE FROM agent_predictions_log
+                    WHERE id NOT IN (
+                        SELECT id FROM agent_predictions_log ORDER BY id DESC LIMIT ?
+                    )
+                    AND decision_id NOT IN (
+                        SELECT DISTINCT decision_id FROM demo_trades WHERE status = 'OPEN'
+                    )
+                    """,
+                    (max_predictions,),
+                )
+            else:
+                cur = conn.execute(
+                    """
+                    DELETE FROM agent_predictions_log
+                    WHERE id NOT IN (
+                        SELECT id FROM agent_predictions_log ORDER BY id DESC LIMIT ?
+                    )
+                    """,
+                    (max_predictions,),
+                )
+            deleted["agent_predictions_log"] = cur.rowcount
+
+        if "subagent_runs" in existing_tables:
+            cur = conn.execute(
+                """
+                DELETE FROM subagent_runs
+                WHERE subagent_id NOT IN (
+                    SELECT subagent_id FROM subagent_runs ORDER BY started_at DESC LIMIT ?
+                )
+                """,
+                (max_subagents,),
+            )
+            deleted["subagent_runs"] = cur.rowcount
+
+        if "strategy_history" in existing_tables:
+            cur = conn.execute(
+                """
+                DELETE FROM strategy_history
+                WHERE rowid NOT IN (
+                    SELECT rowid FROM strategy_history ORDER BY version_ts DESC LIMIT ?
+                )
+                """,
+                (max_strategies,),
+            )
+            deleted["strategy_history"] = cur.rowcount
+
+        if "experiment_history" in existing_tables:
+            cur = conn.execute(
+                """
+                DELETE FROM experiment_history
+                WHERE experiment_id NOT IN (
+                    SELECT experiment_id FROM experiment_history ORDER BY timestamp DESC LIMIT ?
+                )
+                """,
+                (max_experiments,),
+            )
+            deleted["experiment_history"] = cur.rowcount
+
+        conn.commit()
+        return deleted, existing_tables, n_trades_src, n_agents_src
+
+    @staticmethod
+    def _build_pruned_copy_in_tmp(
+        db_file: Path,
+        tmp_compact: Path,
+        max_decisions: int,
+        max_predictions: int,
+        max_subagents: int,
+        max_strategies: int,
+        max_experiments: int,
+    ) -> Tuple[Dict[str, int], int, int]:
+        """
+        Zero-write recovery on source volume: either copy source+WAL into /tmp and
+        prune+VACUUM there, or stream-copy retained rows directly into a fresh compacted DB.
+        """
+        tmp_dir = tmp_compact.parent
+        src_size = os.path.getsize(db_file)
+        tmp_free = shutil.disk_usage(tmp_dir).free
+        src_tmp = tmp_dir / f"quant_src_{os.getpid()}.db"
+        for p in (src_tmp, Path(str(src_tmp) + "-wal"), Path(str(src_tmp) + "-shm"), tmp_compact):
+            if p.exists():
+                try:
+                    p.unlink()
+                except OSError:
+                    pass
+
+        # Strategy A: copy DB (+WAL if present) to /tmp so ZERO writes touch the full volume
+        if tmp_free > src_size + 80 * 1024 * 1024:
+            try:
+                shutil.copy2(db_file, src_tmp)
+                wal_src = Path(str(db_file) + "-wal")
+                if wal_src.exists() and os.path.getsize(wal_src) > 0:
+                    shutil.copy2(wal_src, Path(str(src_tmp) + "-wal"))
+                c_src = sqlite3.connect(str(src_tmp), timeout=15.0, check_same_thread=False)
+                c_src.execute("PRAGMA temp_store=MEMORY;")
+                try:
+                    c_src.execute("PRAGMA wal_checkpoint(TRUNCATE);")
+                    c_src.execute("PRAGMA journal_mode=DELETE;")
+                except sqlite3.Error:
+                    pass
+                deleted, existing_tables, n_trades_src, n_agents_src = IntelligenceDatabase._prune_tables_on_conn(
+                    c_src,
+                    max_decisions,
+                    max_predictions,
+                    max_subagents,
+                    max_strategies,
+                    max_experiments,
+                )
+                c_src.close()
+
+                c_vac = sqlite3.connect(str(src_tmp), timeout=15.0, check_same_thread=False)
+                c_vac.execute("PRAGMA temp_store=MEMORY;")
+                c_vac.execute("VACUUM INTO ?", (str(tmp_compact),))
+                c_vac.close()
+
+                for p in (src_tmp, Path(str(src_tmp) + "-wal"), Path(str(src_tmp) + "-shm")):
+                    if p.exists():
+                        try:
+                            p.unlink()
+                        except OSError:
+                            pass
+                return deleted, n_trades_src, n_agents_src
+            except Exception as exc:
+                print(f"[DBMaintenance] /tmp copy-vacuum fallback triggered: {type(exc).__name__}: {exc}")
+                for p in (src_tmp, Path(str(src_tmp) + "-wal"), Path(str(src_tmp) + "-shm"), tmp_compact):
+                    if p.exists():
+                        try:
+                            p.unlink()
+                        except OSError:
+                            pass
+
+        # Strategy B: ultra-low-/tmp fallback — read-only stream of kept rows directly into tmp_compact
+        c_ro = sqlite3.connect(f"file:{db_file.as_posix()}?mode=ro", uri=True, timeout=15.0, check_same_thread=False)
+        try:
+            c_ro.execute("PRAGMA temp_store=MEMORY;")
+            c_ro.execute("PRAGMA query_only=ON;")
+            c_ro.execute("SELECT 1 FROM sqlite_master LIMIT 1;").fetchone()
+        except sqlite3.Error:
+            c_ro.close()
+            c_ro = sqlite3.connect(f"file:{db_file.as_posix()}?immutable=1", uri=True, timeout=15.0, check_same_thread=False)
+            c_ro.execute("PRAGMA temp_store=MEMORY;")
+            c_ro.execute("PRAGMA query_only=ON;")
+        c_dst = sqlite3.connect(str(tmp_compact), timeout=15.0, check_same_thread=False)
+        c_dst.execute("PRAGMA temp_store=MEMORY;")
+        try:
+            ddl_rows = c_ro.execute(
+                """
+                SELECT type, name, sql FROM sqlite_master
+                WHERE sql IS NOT NULL AND name NOT LIKE 'sqlite_%'
+                ORDER BY CASE WHEN type='table' THEN 0 ELSE 1 END, name
+                """
+            ).fetchall()
+            table_names = [str(r[1]) for r in ddl_rows if str(r[0]) == "table"]
+            for _, _, sql_stmt in ddl_rows:
+                c_dst.execute(str(sql_stmt))
+
+            n_trades_src = int(c_ro.execute("SELECT COUNT(*) FROM demo_trades").fetchone()[0]) if "demo_trades" in table_names else 0
+            n_agents_src = int(c_ro.execute("SELECT COUNT(*) FROM agent_metrics").fetchone()[0]) if "agent_metrics" in table_names else 0
+
+            deleted: Dict[str, int] = {}
+            limit_queries = {
+                "research_history": "SELECT * FROM research_history ORDER BY id DESC LIMIT 40",
+                "decision_history": (
+                    "SELECT * FROM decision_history WHERE decision_id IN ("
+                    "SELECT decision_id FROM decision_history ORDER BY timestamp DESC LIMIT ? "
+                    "UNION SELECT DISTINCT decision_id FROM demo_trades WHERE status='OPEN')"
+                    if "demo_trades" in table_names
+                    else "SELECT * FROM decision_history ORDER BY timestamp DESC LIMIT ?"
+                ),
+                "agent_predictions_log": (
+                    "SELECT * FROM agent_predictions_log WHERE id IN ("
+                    "SELECT id FROM agent_predictions_log ORDER BY id DESC LIMIT ?) "
+                    "OR decision_id IN (SELECT DISTINCT decision_id FROM demo_trades WHERE status='OPEN')"
+                    if "demo_trades" in table_names
+                    else "SELECT * FROM agent_predictions_log ORDER BY id DESC LIMIT ?"
+                ),
+                "subagent_runs": "SELECT * FROM subagent_runs ORDER BY started_at DESC LIMIT ?",
+                "strategy_history": "SELECT * FROM strategy_history ORDER BY version_ts DESC LIMIT ?",
+                "experiment_history": "SELECT * FROM experiment_history ORDER BY timestamp DESC LIMIT ?",
+            }
+            limit_params = {
+                "decision_history": (max_decisions,),
+                "agent_predictions_log": (max_predictions,),
+                "subagent_runs": (max_subagents,),
+                "strategy_history": (max_strategies,),
+                "experiment_history": (max_experiments,),
+            }
+            for tbl in table_names:
+                total_src = int(c_ro.execute(f'SELECT COUNT(*) FROM "{tbl}"').fetchone()[0])
+                if tbl in limit_queries:
+                    params = limit_params.get(tbl, ())
+                    rows = c_ro.execute(limit_queries[tbl], params).fetchall()
+                    deleted[tbl] = max(0, total_src - len(rows))
+                else:
+                    rows = c_ro.execute(f'SELECT * FROM "{tbl}"').fetchall()
+                if rows:
+                    placeholders = ",".join(["?"] * len(rows[0]))
+                    c_dst.executemany(f'INSERT INTO "{tbl}" VALUES ({placeholders})', rows)
+            c_dst.commit()
+            return deleted, n_trades_src, n_agents_src
+        finally:
+            c_ro.close()
+            c_dst.close()
+
     def prune_and_maintain(
         self,
         max_decisions: int = 250,
@@ -1125,8 +1395,8 @@ class IntelligenceDatabase:
         """
         Enforce strict SQLite retention caps while preserving 100% of `demo_trades`,
         `agent_metrics`, `agent_slice_performance`, and `kv_state`.
-        When DB exceeds 35 MB (or `force_compact=True`), safely compacts via `/tmp` (`VACUUM INTO`)
-        so full persistent volumes (e.g., Railway 500 MB `/data`) recover space cleanly.
+        Zero-write recovery when disk is bloated/full: prunes & compacts completely in `/tmp`,
+        verifies integrity and core table counts, then swaps the shrunken file back cleanly.
         """
         with self._db_lock:
             before_bytes = (
@@ -1135,189 +1405,76 @@ class IntelligenceDatabase:
                 else 0
             )
             deleted: Dict[str, int] = {}
-            conn = self._connect()
-            existing_tables = set()
-            n_trades_src = 0
-            n_agents_src = 0
-            try:
-                t_rows = conn.execute(
-                    "SELECT name FROM sqlite_master WHERE type='table'"
-                ).fetchall()
-                existing_tables = {str(r[0]) for r in t_rows}
-
-                if "demo_trades" in existing_tables:
-                    n_trades_src = int(conn.execute("SELECT COUNT(*) FROM demo_trades").fetchone()[0])
-                if "agent_metrics" in existing_tables:
-                    n_agents_src = int(conn.execute("SELECT COUNT(*) FROM agent_metrics").fetchone()[0])
-
-                if "research_history" in existing_tables:
-                    cur = conn.execute(
-                        """
-                        DELETE FROM research_history
-                        WHERE id NOT IN (
-                            SELECT id FROM research_history ORDER BY id DESC LIMIT 100
-                        )
-                        """
-                    )
-                    deleted["research_history"] = cur.rowcount
-
-                if "decision_history" in existing_tables:
-                    if "demo_trades" in existing_tables:
-                        cur = conn.execute(
-                            """
-                            DELETE FROM decision_history
-                            WHERE decision_id NOT IN (
-                                SELECT decision_id FROM decision_history ORDER BY timestamp DESC LIMIT ?
-                            )
-                            AND decision_id NOT IN (
-                                SELECT DISTINCT decision_id FROM demo_trades WHERE status = 'OPEN'
-                            )
-                            """,
-                            (max_decisions,),
-                        )
-                    else:
-                        cur = conn.execute(
-                            """
-                            DELETE FROM decision_history
-                            WHERE decision_id NOT IN (
-                                SELECT decision_id FROM decision_history ORDER BY timestamp DESC LIMIT ?
-                            )
-                            """,
-                            (max_decisions,),
-                        )
-                    deleted["decision_history"] = cur.rowcount
-
-                if "agent_predictions_log" in existing_tables:
-                    if "demo_trades" in existing_tables:
-                        cur = conn.execute(
-                            """
-                            DELETE FROM agent_predictions_log
-                            WHERE id NOT IN (
-                                SELECT id FROM agent_predictions_log ORDER BY id DESC LIMIT ?
-                            )
-                            AND decision_id NOT IN (
-                                SELECT DISTINCT decision_id FROM demo_trades WHERE status = 'OPEN'
-                            )
-                            """,
-                            (max_predictions,),
-                        )
-                    else:
-                        cur = conn.execute(
-                            """
-                            DELETE FROM agent_predictions_log
-                            WHERE id NOT IN (
-                                SELECT id FROM agent_predictions_log ORDER BY id DESC LIMIT ?
-                            )
-                            """,
-                            (max_predictions,),
-                        )
-                    deleted["agent_predictions_log"] = cur.rowcount
-
-                if "subagent_runs" in existing_tables:
-                    cur = conn.execute(
-                        """
-                        DELETE FROM subagent_runs
-                        WHERE subagent_id NOT IN (
-                            SELECT subagent_id FROM subagent_runs ORDER BY started_at DESC LIMIT ?
-                        )
-                        """,
-                        (max_subagents,),
-                    )
-                    deleted["subagent_runs"] = cur.rowcount
-
-                if "strategy_history" in existing_tables:
-                    cur = conn.execute(
-                        """
-                        DELETE FROM strategy_history
-                        WHERE rowid NOT IN (
-                            SELECT rowid FROM strategy_history ORDER BY version_ts DESC LIMIT ?
-                        )
-                        """,
-                        (max_strategies,),
-                    )
-                    deleted["strategy_history"] = cur.rowcount
-
-                if "experiment_history" in existing_tables:
-                    cur = conn.execute(
-                        """
-                        DELETE FROM experiment_history
-                        WHERE experiment_id NOT IN (
-                            SELECT experiment_id FROM experiment_history ORDER BY timestamp DESC LIMIT ?
-                        )
-                        """,
-                        (max_experiments,),
-                    )
-                    deleted["experiment_history"] = cur.rowcount
-
-                conn.commit()
-                try:
-                    conn.execute("PRAGMA incremental_vacuum(2000);")
-                    conn.execute("PRAGMA wal_checkpoint(TRUNCATE);")
-                except sqlite3.Error:
-                    pass
-
-                total_removed = sum(max(0, v) for v in deleted.values())
-                current_bytes = (
-                    os.path.getsize(self.db_path)
-                    if self.db_path != ":memory:" and os.path.exists(self.db_path)
-                    else 0
-                )
-                need_compact = (
-                    self.db_path != ":memory:"
-                    and (force_compact or current_bytes > 35 * 1024 * 1024)
-                )
-            finally:
-                self._close_if_transient(conn)
-
-            after_bytes = (
-                os.path.getsize(self.db_path)
-                if self.db_path != ":memory:" and os.path.exists(self.db_path)
-                else 0
-            )
             compacted = False
-            if need_compact and self.db_path != ":memory:":
-                db_file = Path(self.db_path)
-                tmp_path = Path(tempfile.gettempdir()) / f"quant_compact_{os.getpid()}.db"
-                if tmp_path.exists():
-                    try:
-                        tmp_path.unlink()
-                    except OSError:
-                        pass
-                c_src: Optional[sqlite3.Connection] = None
-                try:
-                    c_src = sqlite3.connect(self.db_path, timeout=15.0, check_same_thread=False)
-                    c_src.execute("PRAGMA temp_store=MEMORY;")
-                    c_src.execute("VACUUM INTO ?", (str(tmp_path),))
-                    c_src.close()
-                    c_src = None
+            after_bytes = before_bytes
 
-                    c_chk = sqlite3.connect(str(tmp_path), timeout=15.0, check_same_thread=False)
+            if self.db_path == ":memory:":
+                conn = self._connect()
+                try:
+                    deleted, _, _, _ = self._prune_tables_on_conn(
+                        conn, max_decisions, max_predictions, max_subagents, max_strategies, max_experiments
+                    )
+                finally:
+                    self._close_if_transient(conn)
+                return {
+                    "before_bytes": before_bytes,
+                    "after_bytes": after_bytes,
+                    "deleted_rows": deleted,
+                    "compacted": False,
+                }
+
+            db_file = Path(self.db_path)
+            free_space = shutil.disk_usage(db_file.parent).free
+            need_tmp_offload = (
+                force_compact
+                or before_bytes > 20 * 1024 * 1024
+                or free_space < 80 * 1024 * 1024
+            )
+
+            if need_tmp_offload and db_file.exists():
+                tmp_compact = Path(tempfile.gettempdir()) / f"quant_compact_{os.getpid()}.db"
+                try:
+                    deleted, n_trades_src, n_agents_src = self._build_pruned_copy_in_tmp(
+                        db_file,
+                        tmp_compact,
+                        max_decisions,
+                        max_predictions,
+                        max_subagents,
+                        max_strategies,
+                        max_experiments,
+                    )
+
+                    c_chk = sqlite3.connect(str(tmp_compact), timeout=15.0, check_same_thread=False)
                     try:
                         ok_row = c_chk.execute("PRAGMA integrity_check;").fetchone()
                         if not ok_row or str(ok_row[0]).lower() != "ok":
                             raise RuntimeError(f"integrity_check failed: {ok_row}")
-                        if "demo_trades" in existing_tables:
+                        chk_tables = {
+                            str(r[0])
+                            for r in c_chk.execute("SELECT name FROM sqlite_master WHERE type='table'").fetchall()
+                        }
+                        if "demo_trades" in chk_tables:
                             nt = int(c_chk.execute("SELECT COUNT(*) FROM demo_trades").fetchone()[0])
                             if nt != n_trades_src:
                                 raise RuntimeError(f"demo_trades count mismatch {nt} != {n_trades_src}")
-                        if "agent_metrics" in existing_tables:
+                        if "agent_metrics" in chk_tables:
                             na = int(c_chk.execute("SELECT COUNT(*) FROM agent_metrics").fetchone()[0])
                             if na != n_agents_src:
                                 raise RuntimeError(f"agent_metrics count mismatch {na} != {n_agents_src}")
                         c_chk.execute("PRAGMA auto_vacuum=INCREMENTAL;")
                         c_chk.execute("VACUUM;")
-                        c_chk.execute("PRAGMA journal_mode=WAL;")
+                        c_chk.execute("PRAGMA journal_mode=DELETE;")
                         c_chk.close()
                     except Exception:
                         c_chk.close()
                         raise
 
-                    tmp_size = os.path.getsize(tmp_path)
-                    free_space = shutil.disk_usage(db_file.parent).free
-                    if free_space > tmp_size * 2:
+                    tmp_size = os.path.getsize(tmp_compact)
+                    free_after_check = shutil.disk_usage(db_file.parent).free
+                    if free_after_check > tmp_size * 2:
                         stage_path = db_file.with_suffix(".compact")
-                        shutil.copy2(tmp_path, stage_path)
-                        for ext in ("-wal", "-shm"):
+                        shutil.copy2(tmp_compact, stage_path)
+                        for ext in ("-wal", "-shm", "-journal"):
                             side = Path(self.db_path + ext)
                             if side.exists():
                                 try:
@@ -1326,7 +1483,7 @@ class IntelligenceDatabase:
                                     pass
                         os.replace(stage_path, db_file)
                     else:
-                        # Critically low disk (<2x compacted DB): clear old bloated file/WAL after tmp integrity verified
+                        # Critically low disk (<2x compacted DB): delete bloated DB + sidecars ONLY after tmp passes checks
                         for ext in ("-wal", "-shm", "-journal"):
                             side = Path(self.db_path + ext)
                             if side.exists():
@@ -1336,7 +1493,17 @@ class IntelligenceDatabase:
                                     pass
                         if db_file.exists():
                             db_file.unlink()
-                        shutil.copy2(tmp_path, db_file)
+                        shutil.copy2(tmp_compact, db_file)
+
+                    # Restore WAL mode cleanly now that volume has recovered space
+                    try:
+                        c_wal = sqlite3.connect(self.db_path, timeout=15.0, check_same_thread=False)
+                        c_wal.execute("PRAGMA journal_mode=WAL;")
+                        c_wal.execute("PRAGMA auto_vacuum=INCREMENTAL;")
+                        c_wal.close()
+                    except sqlite3.Error:
+                        pass
+
                     compacted = True
                     after_bytes = os.path.getsize(self.db_path)
                     print(
@@ -1347,16 +1514,33 @@ class IntelligenceDatabase:
                 except Exception as exc:
                     print(f"[DBMaintenance] Compaction warning: {type(exc).__name__}: {exc}")
                 finally:
-                    if c_src is not None:
+                    if tmp_compact.exists():
                         try:
-                            c_src.close()
-                        except Exception:
-                            pass
-                    if tmp_path.exists():
-                        try:
-                            tmp_path.unlink()
+                            tmp_compact.unlink()
                         except OSError:
                             pass
+                    if compacted:
+                        return {
+                            "before_bytes": before_bytes,
+                            "after_bytes": after_bytes,
+                            "deleted_rows": deleted,
+                            "compacted": True,
+                        }
+
+            # In-place lightweight prune when not offloading to /tmp
+            conn = self._connect()
+            try:
+                deleted, _, _, _ = self._prune_tables_on_conn(
+                    conn, max_decisions, max_predictions, max_subagents, max_strategies, max_experiments
+                )
+                try:
+                    conn.execute("PRAGMA incremental_vacuum(2000);")
+                    conn.execute("PRAGMA wal_checkpoint(TRUNCATE);")
+                except sqlite3.Error:
+                    pass
+                after_bytes = os.path.getsize(self.db_path) if os.path.exists(self.db_path) else 0
+            finally:
+                self._close_if_transient(conn)
 
             return {
                 "before_bytes": before_bytes,
